@@ -33,6 +33,9 @@ export function Heading({ title, description, back, action }: { title: string; d
     {description && <p>{description}</p>}
   </div>
 }
+export function CountValue({ value }: { value: string | number }) {
+  return <span className="count-value"><span key={value}>{value}</span></span>
+}
 export function Bar({ value, label }: { value: number; label: string }) {
   return <div className="bar" role="progressbar" aria-label={label} aria-valuenow={Math.min(100, value)} aria-valuemin={0} aria-valuemax={100}>
     <span style={{ width: Math.min(100, value) + '%' }} />

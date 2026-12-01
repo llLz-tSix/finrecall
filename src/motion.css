@@ -1,0 +1,94 @@
+:root {
+  --motion-quick: 145ms;
+  --motion-enter: 210ms;
+  --motion-theme: 240ms;
+  --motion-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+.count-value, .count-value > span { display: inline-block; }
+.count-value { font-variant-numeric: tabular-nums; }
+.answer-result.success { border-color: var(--success); }
+
+@media (prefers-reduced-motion: no-preference) {
+  html, body, .app-shell, .hero, .panel, .bottom-nav, .bottom-nav button > span,
+  .field input, .field textarea, .field select, .input-shell {
+    transition: background-color var(--motion-theme) ease, border-color var(--motion-theme) ease,
+      color var(--motion-theme) ease;
+  }
+  button, button.panel {
+    transition: scale var(--motion-quick) var(--motion-ease), background-color var(--motion-theme) ease,
+      border-color var(--motion-theme) ease, color var(--motion-theme) ease;
+  }
+  button:active:not(:disabled) { scale: .975; transition-duration: 65ms; }
+  .button:active:not(:disabled) { transform: none; }
+  .button, .link { transition-property: scale, background-color, border-color, color; }
+  .hero::before { transition: filter var(--motion-theme) ease, opacity var(--motion-theme) ease; }
+
+  .brand-lockup { animation: brand-enter 280ms var(--motion-ease); }
+  .page-enter { animation: fade-enter var(--motion-enter) var(--motion-ease); }
+  .prompt { animation: card-turn 235ms var(--motion-ease); }
+  .library-row:nth-child(-n+8), .demo-card { animation: content-enter var(--motion-enter) var(--motion-ease); }
+  .notice, .save-status, .answer-result { animation: fade-enter var(--motion-quick) ease-out; }
+  .modal[open] { animation: dialog-enter var(--motion-enter) var(--motion-ease); }
+  .modal[open]::backdrop { animation: fade-enter var(--motion-quick) ease-out; }
+
+  .graded-input { animation: answer-shake 220ms ease-out; }
+  .answer-result.success { animation: correct-answer 320ms ease-out; }
+  .count-value > span, .result-summary > strong, .statistic > strong {
+    animation: count-enter 180ms var(--motion-ease);
+  }
+  .bar > span, .mini-bar > span, .chart span {
+    animation: progress-enter 260ms var(--motion-ease);
+    transform-origin: left center;
+  }
+  .chart span {
+    animation-name: chart-enter;
+    transform-origin: center bottom;
+    transition: height 260ms var(--motion-ease);
+  }
+  .ring-value {
+    animation: ring-enter 300ms var(--motion-ease);
+    transition: stroke-dasharray 260ms var(--motion-ease);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button:active:not(:disabled) { transform: none; }
+  .spinner { animation: none; }
+}
+
+@keyframes brand-enter {
+  from { opacity: 0; transform: translateY(3px) scale(.98); }
+}
+@keyframes content-enter {
+  from { opacity: .48; transform: translateY(5px); }
+}
+@keyframes fade-enter {
+  from { opacity: .3; }
+}
+@keyframes card-turn {
+  from { opacity: .52; transform: perspective(650px) translateX(6px) rotateY(-7deg); }
+}
+@keyframes dialog-enter {
+  from { opacity: 0; transform: translateY(5px) scale(.985); }
+}
+@keyframes answer-shake {
+  25% { transform: translateX(-3px); }
+  50% { transform: translateX(3px); }
+  75% { transform: translateX(-1px); }
+}
+@keyframes correct-answer {
+  from { background-color: var(--answer-success-surface); }
+}
+@keyframes count-enter {
+  from { opacity: .55; transform: translateY(3px); }
+}
+@keyframes progress-enter {
+  from { transform: scaleX(0); }
+}
+@keyframes chart-enter {
+  from { transform: scaleY(.1); }
+}
+@keyframes ring-enter {
+  from { stroke-dasharray: 0 100; }
+}

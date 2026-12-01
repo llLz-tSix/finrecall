@@ -29,7 +29,11 @@ interface TelegramApp {
   onEvent?: (event: string, fn: () => void) => void
   offEvent?: (event: string, fn: () => void) => void
   BackButton?: { show?: () => void; hide?: () => void; onClick?: (fn: () => void) => void; offClick?: (fn: () => void) => void }
-  HapticFeedback?: { notificationOccurred?: (type: 'success' | 'error') => void }
+  HapticFeedback?: {
+    notificationOccurred?: (type: 'success' | 'warning' | 'error') => void
+    impactOccurred?: (style: 'light') => void
+    selectionChanged?: () => void
+  }
   CloudStorage?: Cloud
 }
 declare global { interface Window { Telegram?: { WebApp?: TelegramApp } } }
@@ -98,6 +102,10 @@ export function startTelegram() {
   telegram?.expand?.()
   syncViewport()
 }
-export function feedback(enabled: boolean, correct: boolean) {
-  if (enabled && supported('6.1')) telegram?.HapticFeedback?.notificationOccurred?.(correct ? 'success' : 'error')
+export function hapticFeedback(enabled: boolean, type: 'success' | 'warning' | 'error' | 'selection' | 'light') {
+  if (!enabled || !supported('6.1')) return
+  const native = telegram?.HapticFeedback
+  if (type === 'selection') native?.selectionChanged?.()
+  else if (type === 'light') native?.impactOccurred?.('light')
+  else native?.notificationOccurred?.(type)
 }

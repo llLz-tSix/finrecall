@@ -1,7 +1,7 @@
 import { ArrowRight, ChartNoAxesColumn, Flame, Folder, Layers, Play, Plus, Settings2 } from 'lucide-react'
 import { type AppData, percent } from '../model'
 import { getStats } from '../training'
-import { Brand, Empty, Forward, IconButton, LibraryRow } from '../ui'
+import { Brand, CountValue, Empty, Forward, IconButton, LibraryRow } from '../ui'
 import { telegramName } from '../telegram'
 
 type HomeProps = {
@@ -22,10 +22,10 @@ export function Home({ data, create, add, train, browse, stats, settings, demos,
       <div className="ring" aria-label={'Изучено ' + score + '%'} role="img">
         <svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="36" className="ring-track" />
           <circle cx="42" cy="42" r="36" pathLength="100" strokeDasharray={Math.max(score, 1) + ' 100'} className="ring-value" /></svg>
-        <strong>{score}%</strong>
+        <strong><CountValue value={score + '%'} /></strong>
       </div>
-      <div className="learned-count"><span>Изучено карточек</span><strong>{summary.learned} из {summary.total}</strong></div>
-      <div className="streak"><strong><Flame size={20} aria-hidden="true" />{summary.streak}</strong><span>дней подряд</span></div>
+      <div className="learned-count"><span>Изучено карточек</span><strong><CountValue value={summary.learned + ' из ' + summary.total} /></strong></div>
+      <div className="streak"><strong><Flame size={20} aria-hidden="true" /><CountValue value={summary.streak} /></strong><span>дней подряд</span></div>
     </div>
     <button className="button primary wide home-train" onClick={train}><Play size={19} fill="currentColor" aria-hidden="true" />
       <span>Начать повторение</span><ArrowRight size={21} aria-hidden="true" /></button>

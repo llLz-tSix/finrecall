@@ -29,7 +29,7 @@ export async function mockTelegram(page: Page, initial: Record<string, string> =
         window.cloudIO(action, ...args).then(result => callback(result.error || null, result.data));
       };
       const listeners = new Map();
-      const visual = window.mockTelegram = { ready: false, expanded: false, backVisible: false, confirm: false, haptics: [] };
+      const visual = window.mockTelegram = { ready: false, expanded: false, backVisible: false, confirm: false, haptics: [], selectionCount: 0, impacts: [] };
       window.Telegram = { WebApp: {
         platform: 'android', initData: 'fixture=1', initDataUnsafe: { user: { first_name: 'Ирина' } },
         isVersionAtLeast: () => true, colorScheme: 'dark', viewportHeight: 840, viewportStableHeight: 840,
@@ -42,7 +42,11 @@ export async function mockTelegram(page: Page, initial: Record<string, string> =
           show: () => { visual.backVisible = true; }, hide: () => { visual.backVisible = false; },
           onClick: fn => { visual.back = fn; }, offClick: fn => { if (visual.back === fn) visual.back = null; }
         },
-        HapticFeedback: { notificationOccurred: type => visual.haptics.push(type) },
+        HapticFeedback: {
+          notificationOccurred: type => visual.haptics.push(type),
+          selectionChanged: () => { visual.selectionCount++; },
+          impactOccurred: style => visual.impacts.push(style)
+        },
         CloudStorage: {
           getKeys: (...args) => wrappers('keys', ...args), getItem: (...args) => wrappers('get', ...args),
           getItems: (...args) => wrappers('many', ...args), setItem: (...args) => wrappers('set', ...args),

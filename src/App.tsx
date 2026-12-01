@@ -10,7 +10,7 @@ import { Settings } from './pages/Settings'
 import { Stats } from './pages/Stats'
 import { Results, Study, StudySetup } from './pages/Study'
 import { ConflictError, Repository } from './storage'
-import { isTelegramLaunch, storageAdapter, supported, syncViewport, telegram } from './telegram'
+import { hapticFeedback, isTelegramLaunch, storageAdapter, supported, syncViewport, telegram } from './telegram'
 import { Brand, Empty, ErrorMessage, Heading, LibraryRow, Loading, Modal } from './ui'
 import type { Run } from './training'
 
@@ -210,7 +210,7 @@ export function App() {
     case 'import': if (library) page = <Import library={library} source={route.source} back={goBack} done={() => openLibrary(library.id)} save={save} busy={busy} />; break
     case 'setup': page = <StudySetup data={data} libraryId={route.id} back={goBack} browse={() => toTab('libraries')}
       start={(id, run) => navigate({ view: 'study', id, run })} />; break
-    case 'study': if (library) page = <Study key={route.run.position} library={library} run={route.run} save={save} busy={busy}
+    case 'study': if (library) page = <Study library={library} run={route.run} save={save} busy={busy}
       haptic={data.settings.haptic} leave={goBack} next={run => setRoute({ ...route, run })}
       finish={run => navigate({ view: 'results', id: library.id, run })} />; break
     case 'results': if (library) page = <Results library={library} run={route.run} home={() => toTab('home')}
@@ -229,13 +229,16 @@ export function App() {
       {!confirm && recovery}
       {!data ? <><Brand />{busy && <Loading>Загружаем данные…</Loading>}
         {!busy && <button className="button secondary wide" onClick={() => void load()}>Повторить загрузку</button>}</>
-        : page ?? <Empty title="Библиотека недоступна" actions={<button className="button secondary" onClick={() => toTab('libraries')}>К библиотекам</button>} />}
+        : <div className="page-enter" key={route.view}>{page ?? <Empty title="Библиотека недоступна" actions={<button className="button secondary" onClick={() => toTab('libraries')}>К библиотекам</button>} />}</div>}
       {data && busy && !confirm && <div className="save-status" role="status">Сохраняем изменения…</div>}
     </main>
     {!!data && route.view !== 'study' && <nav className="bottom-nav" aria-label="Основное меню">
       {tabs.map(([view, label, Icon]) => {
         const selected = view === route.view || (view === 'libraries' && !isTab)
-        return <button key={view} type="button" aria-current={selected ? 'page' : undefined} onClick={() => toTab(view)}>
+        return <button key={view} type="button" aria-current={selected ? 'page' : undefined} onClick={() => {
+          if (!active.current && route.view !== view) hapticFeedback(data.settings.haptic, 'selection')
+          toTab(view)
+        }}>
           <span><Icon size={23} strokeWidth={2} aria-hidden="true" /></span><small>{label}</small>
         </button>
       })}

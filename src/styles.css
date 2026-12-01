@@ -86,7 +86,7 @@ main:focus { outline: none; }
 .ring-value { stroke: var(--accent); stroke-linecap: round; }
 .ring strong { z-index: 1; font-size: 19px; }
 .learned-count, .streak { display: grid; gap: 3px; white-space: nowrap; }
-.learned-count span, .streak span { color: var(--muted); font-size: clamp(10px, 3.2vw, 14px); }
+.learned-count > span, .streak > span { color: var(--muted); font-size: clamp(10px, 3.2vw, 14px); }
 .learned-count strong { font-size: 19px; line-height: 1.1; }
 .streak { align-content: center; justify-items: center; min-height: 53px; padding-left: 13px; border-left: 1px solid var(--border); }
 .streak strong { display: flex; align-items: center; gap: 4px; font-size: 22px; line-height: 1.15; }
@@ -189,7 +189,7 @@ textarea { resize: vertical; }
 .study { display: grid; gap: 13px; }
 .study-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
 .study-meta > div { display: flex; gap: 8px; align-items: center; min-width: 0; }
-.study-meta span { color: var(--text); overflow-wrap: anywhere; }
+.study-meta > div > span { color: var(--text); overflow-wrap: anywhere; }
 .study-meta strong { white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums; }
 .study > .bar { height: 9px; }
 .prompt-stack { position: relative; isolation: isolate; margin-top: 23px; }

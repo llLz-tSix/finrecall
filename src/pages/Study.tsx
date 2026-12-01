@@ -2,8 +2,8 @@ import { useRef, useState, type PointerEvent } from 'react'
 import { ArrowRight, BookOpen, Check, ChevronRight, Pencil, Play, RotateCcw, Trophy, X } from 'lucide-react'
 import { counts, learned, modeLabels, modes, percent, replaceLibrary, type AppData, type Card, type Count, type Library, type Mode } from '../model'
 import { advanceProgress, answerOptions, checkAnswer, newRun, promptFor, recordActivity, recordAttempt, selectCards, type Run } from '../training'
-import { feedback } from '../telegram'
-import { Bar, Brand, Empty, Heading, type Save } from '../ui'
+import { hapticFeedback } from '../telegram'
+import { Bar, Brand, CountValue, Empty, Heading, type Save } from '../ui'
 
 export function StudySetup({ data, libraryId, back, start, browse }: {
   data: AppData; libraryId?: string; back: () => void; start: (id: string, run: Run) => void; browse: () => void
@@ -58,13 +58,14 @@ export function Study({ library, run, next, finish, leave, save, busy, haptic }:
     const verdict = skip ? 'wrong' : checkAnswer(value, choices)
     setResult(verdict)
     input.current?.blur()
-    feedback(haptic, verdict === 'correct')
+    hapticFeedback(haptic, verdict === 'correct' ? 'success' : verdict === 'close' || skip ? 'warning' : 'error')
   }
   function keepAnswerFocused(event: PointerEvent<HTMLButtonElement>) {
     if (document.activeElement === input.current) event.preventDefault()
   }
   async function continueRun() {
     if (!result || !card || busy) return
+    hapticFeedback(haptic, 'light')
     const updated = recordAttempt(run, right)
     const last = updated.position === updated.queue.length - 1
     const now = new Date()
@@ -77,15 +78,20 @@ export function Study({ library, run, next, finish, leave, save, busy, haptic }:
     })
     if (!saved) return
     if (last) finish(updated)
-    else next({ ...updated, position: updated.position + 1 })
+    else {
+      setValue('')
+      setResult(undefined)
+      setManual(false)
+      next({ ...updated, position: updated.position + 1 })
+    }
     window.scrollTo(0, 0)
   }
   return <div className="study">
     <Brand back={leave} />
     <div className="study-meta"><div><BookOpen size={20} /><span>{library.name}</span></div>
-      <strong>{String(position).padStart(2, '0')} / {String(run.total).padStart(2, '0')}</strong></div>
+      <strong><CountValue value={String(position).padStart(2, '0')} /> / {String(run.total).padStart(2, '0')}</strong></div>
     <Bar value={percent(asked, run.total)} label="Пройдено основных карточек" />
-    <div className="prompt-stack">
+    <div className="prompt-stack" key={run.position}>
       <article className="panel prompt">
         <p>{retry ? 'Повторная попытка' : run.reverse ? 'Вспомни вопрос или слово' : library.demo === 'english' ? 'Переведи слово' : 'Вспомни ответ'}</p>
         <h1>{promptFor(card, run.reverse)}</h1>
@@ -103,7 +109,7 @@ export function Study({ library, run, next, finish, leave, save, busy, haptic }:
     </form> : <div className="study-form">
       <article className={'panel answer-result ' + (right ? 'success' : result === 'close' ? 'similar' : 'incorrect')} aria-live="polite">
         <strong>{right ? <Check size={20} /> : <X size={20} />}{right ? 'Верно' : result === 'close' ? 'Похожий ответ' : 'Неверно'}</strong>
-        {!!value.trim() && !right && <p><span>Твой ответ</span> {value.trim()}</p>}
+        {!!value.trim() && !right && <p className={result === 'wrong' ? 'graded-input' : undefined}><span>Твой ответ</span> {value.trim()}</p>}
         <p><span>Правильный вариант</span> {choices.join(' · ')}</p>
         {card.note && <p><span>Заметка</span> {card.note}</p>}
         {result === 'close' && <p className="muted">Формулировки похожи. Проверь смысл ответа.</p>}
@@ -114,7 +120,7 @@ export function Study({ library, run, next, finish, leave, save, busy, haptic }:
       </button>
     </div>}
     <div className="panel scoreboard" aria-label={'Верно: ' + correctCount + ', ошибок: ' + wrongCount}>
-      <strong className="positive"><Check size={25} />{correctCount}</strong><strong className="danger-text"><X size={25} />{wrongCount}</strong>
+      <strong className="positive"><Check size={25} /><CountValue value={correctCount} /></strong><strong className="danger-text"><X size={25} /><CountValue value={wrongCount} /></strong>
     </div>
   </div>
 }

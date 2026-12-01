@@ -21,6 +21,7 @@
   --on-primary: #fff;
   --primary-hover: #096ad0;
   --success: #36dda1;
+  --answer-success-surface: #174234;
   --danger: #ff777e;
   --warning: #ffb56b;
   --overlay: #05080cba;
@@ -59,6 +60,7 @@
   --primary: #0965c5;
   --primary-hover: #0758af;
   --success: #087c59;
+  --answer-success-surface: #d7f4e7;
   --danger: #b3263c;
   --warning: #9c4b0d;
   --overlay: #1b2b4c66;
