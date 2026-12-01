@@ -1,0 +1,70 @@
+:root {
+  font-family: 'Golos Text Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-synthesis: none;
+  color-scheme: dark;
+  --bg: #0b0f14;
+  --outer: #080c11;
+  --surface: #151b23;
+  --surface-soft: #111820;
+  --surface-deep: #10161e;
+  --border: #2a3442;
+  --border-subtle: #222c39;
+  --border-strong: #354456;
+  --track: #263341;
+  --text: #f4f6f8;
+  --muted: #a0aab8;
+  --subtle: #8794a5;
+  --accent: #1685ff;
+  --accent-text: #58b6ff;
+  --accent-soft: #122a43;
+  --primary: #0971d9;
+  --on-primary: #fff;
+  --primary-hover: #096ad0;
+  --success: #36dda1;
+  --danger: #ff777e;
+  --warning: #ffb56b;
+  --overlay: #05080cba;
+  --hero-filter: none;
+  --hero-opacity: 1;
+  --hero-scrim: linear-gradient(90deg, #0b0f14 0%, #0b0f14bd 26%, #0b0f1438 65%, #0b0f1414 100%),
+    linear-gradient(0deg, #0b0f14 1%, transparent 40%, transparent 76%, #0b0f14 100%);
+  --shadow: 0 12px 30px #00000025;
+  --r-control: 15px;
+  --r-panel: 19px;
+  --gap: 16px;
+  --frame: 532px;
+  --nav-height: 65px;
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--tg-top, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-left, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-right, 0px));
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f3f6fb;
+  --outer: #e6edf6;
+  --surface: #ffffff;
+  --surface-soft: #f9fbfe;
+  --surface-deep: #edf2f9;
+  --border: #cbd6e4;
+  --border-subtle: #dce5f0;
+  --border-strong: #afc0d4;
+  --track: #dce6f2;
+  --text: #122038;
+  --muted: #485b73;
+  --subtle: #556981;
+  --accent: #076fce;
+  --accent-text: #055ea9;
+  --accent-soft: #e2effd;
+  --primary: #0965c5;
+  --primary-hover: #0758af;
+  --success: #087c59;
+  --danger: #b3263c;
+  --warning: #9c4b0d;
+  --overlay: #1b2b4c66;
+  --hero-filter: brightness(2.35) contrast(.4) brightness(1.35) saturate(.55);
+  --hero-opacity: .62;
+  --hero-scrim: linear-gradient(90deg, #f3f6fb 26%, #f3f6fbe8 46%, #f3f6fb52 65%, #f3f6fb08 88%),
+    linear-gradient(0deg, #f3f6fb 0%, transparent 33%, transparent 76%, #f3f6fb 100%);
+  --shadow: 0 10px 24px #223a6412;
+}

@@ -1,0 +1,157 @@
+import { describe, expect, it } from 'vitest'
+import { deserialize, makeArchive, readArchive, serialize } from '../src/archive'
+import { initialData, makeLibrary } from '../src/model'
+import { ConflictError, maxBlocks, maxKeys, maxValue, Repository, root, splitSnapshot, type KeyValue } from '../src/storage'
+
+class Memory implements KeyValue {
+  map = new Map<string, string>()
+  failBlock = false
+  failRemove = false
+  lateRoot = ''
+  lostResponse = false
+  deferRoot = false
+  async keys() { return [...this.map.keys()] }
+  async get(key: string) { return this.map.get(key) ?? '' }
+  async getMany(keys: string[]) { return Object.fromEntries(keys.map(key => [key, this.map.get(key) ?? ''])) }
+  async set(key: string, value: string) {
+    if (key !== root && this.failBlock) throw new Error('SDK write failure')
+    if (key.length > 128 || value.length > maxValue || (!this.map.has(key) && this.map.size >= maxKeys)) throw new Error('SDK limit')
+    if (key === root && this.deferRoot) { this.lateRoot = value; throw new Error('SDK timeout') }
+    this.map.set(key, value)
+    if (key === root && this.lostResponse) throw new Error('SDK timeout')
+  }
+  async remove(keys: string[]) {
+    if (this.failRemove) throw new Error('SDK remove failure')
+    keys.forEach(key => this.map.delete(key))
+  }
+}
+
+const withLibrary = (name = 'Микроэкономика') => {
+  const state = initialData()
+  state.libraries.push(makeLibrary({ name, icon: 'folder', description: '' }))
+  return state
+}
+
+describe('Схема и архив', () => {
+  it('сериализует и восстанавливает пользовательские данные', () => {
+    const data = withLibrary('金融 📚 <i>')
+    expect(deserialize(JSON.parse(serialize(data)))).toEqual(data)
+    expect(readArchive(makeArchive(data))).toEqual(data)
+  })
+  it('отклоняет слишком новую схему, некорректные поля и дубли ID', () => {
+    const current = withLibrary()
+    expect(() => deserialize({ ...current, schema: 3 })).toThrow()
+    expect(() => deserialize({ ...current, libraries: [...current.libraries, ...current.libraries] })).toThrow()
+    expect(() => readArchive('{"format":"wrong"}')).toThrow()
+    expect(() => deserialize({ ...current, settings: { ...current.settings, haptic: 'yes' } })).toThrow()
+  })
+  it('переносит ранний JSON с прежней схемой и дополняет новые поля', () => {
+    const data = withLibrary()
+    const legacy = { schema: 1, settings: { theme: 'dark', haptic: false }, libraries: [
+      { id: 'lib', name: 'Термины', updatedAt: 7, cards: [{ id: 'card', question: 'Вопрос', answer: 'Ответ' }] },
+    ], history: data.history }
+    expect(deserialize(legacy)).toMatchObject({
+      schema: 2, settings: { theme: 'dark', haptic: false, count: 20, reverse: false, mode: 'review' },
+      libraries: [{ icon: 'folder', description: '', cards: [{ alternatives: [], note: '' }] }],
+    })
+  })
+})
+
+describe('Хранение', () => {
+  it('делит данные по разрешённому размеру и сохраняет Unicode', () => {
+    const text = 'a'.repeat(3999) + '🪶'.repeat(2600) + 'ёж'
+    const blocks = splitSnapshot(text)
+    expect(blocks.length).toBeGreaterThan(2)
+    expect(blocks.every(block => block.length <= maxValue)).toBe(true)
+    expect(blocks.join('')).toBe(text)
+    expect(blocks[1].startsWith('🪶')).toBe(true)
+  })
+  it('отклоняет слишком много блоков до записи', () => {
+    expect(() => splitSnapshot('a'.repeat(maxBlocks * 4000 + 1))).toThrow('лимит')
+  })
+  it('учитывает уже занятые ключи и не изменяет предыдущее состояние', async () => {
+    const adapter = new Memory()
+    for (let i = 0; i < maxKeys - 1; i++) adapter.map.set('other_' + i, 'reserved')
+    const repo = new Repository(adapter)
+    await repo.load()
+    await expect(repo.save(withLibrary())).rejects.toThrow('места')
+    expect(await adapter.get(root)).toBe('')
+    expect(adapter.map.size).toBe(maxKeys - 1)
+  })
+  it('сериализует записи и очищает предыдущую версию', async () => {
+    const adapter = new Memory()
+    const repo = new Repository(adapter)
+    await repo.load()
+    await Promise.all([repo.save(withLibrary('Первая')), repo.save(withLibrary('Вторая'))])
+    expect(adapter.map.size).toBe(2)
+    expect((await new Repository(adapter).load()).libraries[0].name).toBe('Вторая')
+  })
+  it('при ошибке записи блока сохраняет предыдущую версию и позволяет повторить', async () => {
+    const adapter = new Memory()
+    const repo = new Repository(adapter)
+    await repo.load()
+    const initial = withLibrary()
+    await repo.save(initial)
+    adapter.failBlock = true
+    await expect(repo.save(withLibrary('Новая'))).rejects.toThrow('SDK write failure')
+    expect(await new Repository(adapter).load()).toEqual(initial)
+    expect(adapter.map.size).toBe(2)
+    adapter.failBlock = false
+    await repo.save(withLibrary('Новая'))
+    expect((await repo.load()).libraries[0].name).toBe('Новая')
+  })
+  it('обнаруживает изменение с другого клиента до перезаписи', async () => {
+    const adapter = new Memory()
+    const first = new Repository(adapter)
+    const second = new Repository(adapter)
+    await first.load()
+    await second.load()
+    await first.save(withLibrary('Первая'))
+    await expect(second.save(withLibrary('Вторая'))).rejects.toBeInstanceOf(ConflictError)
+    expect((await second.load()).libraries[0].name).toBe('Первая')
+  })
+  it('при потере ответа подтверждает опубликованное состояние повторным чтением', async () => {
+    const adapter = new Memory()
+    const repo = new Repository(adapter)
+    await repo.load()
+    adapter.lostResponse = true
+    await repo.save(withLibrary())
+    expect((await repo.load()).libraries[0].name).toBe('Микроэкономика')
+  })
+  it('сохраняет блоки для записи индекса, которая могла завершиться с опозданием', async () => {
+    const adapter = new Memory()
+    const repo = new Repository(adapter)
+    await repo.load()
+    await repo.save(withLibrary('До'))
+    adapter.deferRoot = true
+    await expect(repo.save(withLibrary('После'))).rejects.toBeInstanceOf(ConflictError)
+    expect((await new Repository(adapter).load()).libraries[0].name).toBe('До')
+    adapter.map.set(root, adapter.lateRoot)
+    expect((await new Repository(adapter).load()).libraries[0].name).toBe('После')
+  })
+  it('удаляет личные блоки, оставляет чужие ключи и блокирует устаревшие записи', async () => {
+    const adapter = new Memory()
+    adapter.map.set('other_key', 'reserved')
+    const repo = new Repository(adapter)
+    const second = new Repository(adapter)
+    await repo.load()
+    await repo.save(withLibrary())
+    await second.load()
+    await repo.erase()
+    expect(await repo.load()).toEqual(initialData())
+    expect(await adapter.keys()).toEqual(['other_key', root])
+    await expect(second.save(withLibrary())).rejects.toBeInstanceOf(ConflictError)
+  })
+  it('сообщает об ошибке очистки и завершает удаление при повторе', async () => {
+    const adapter = new Memory()
+    const repo = new Repository(adapter)
+    await repo.load()
+    await repo.save(withLibrary())
+    adapter.failRemove = true
+    await expect(repo.erase()).rejects.toThrow('не подтвердило удаление')
+    expect(await repo.load()).toEqual(initialData())
+    adapter.failRemove = false
+    await repo.erase()
+    expect(await adapter.keys()).toEqual([root])
+  })
+})
