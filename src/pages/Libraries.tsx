@@ -18,7 +18,9 @@ export function Libraries({ data, create, demos, importLibrary, open }: { data: 
     <div className="page-actions">
       <button className="button primary" data-tour="create" onClick={create}><Plus size={19} />Создать летлиб</button>
       <button className="button secondary" data-tour="catalog" onClick={demos}><Sparkles size={18} />Каталог летлибов</button>
-      <button className="button secondary" data-tour="import-library" onClick={importLibrary}><FileUp size={18} />Импортировать летлиб</button>
+      <button className="button secondary import-library-action" data-tour="import-library" onClick={importLibrary}>
+        <FileUp size={18} aria-hidden="true" /><span>Импортировать летлиб</span>
+      </button>
     </div>
     {!!data.libraries.length && <label className="input-shell"><Search size={19} /><input type="search" aria-label="Поиск летлибов"
       placeholder="Поиск летлибов" value={query} onChange={event => setQuery(event.target.value)} /></label>}

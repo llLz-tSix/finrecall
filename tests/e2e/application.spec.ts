@@ -520,9 +520,21 @@ for (const width of [320, 360, 390, 430, 1280]) {
     const check = async (screen: string) => {
       await page.evaluate(() => document.fonts.ready)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
-      if (width === 390 || (width === 1280 && ['01-home', '05-light'].includes(screen))) {
+      if (width === 390 || (width === 1280 && ['01-home', '05-light', '05-light-libraries'].includes(screen))) {
         await page.screenshot({ path: testInfo.outputPath(screen + '.png'), fullPage: true, animations: 'disabled' })
       }
+    }
+    const checkImportButton = async () => {
+      await page.evaluate(() => document.fonts.ready)
+      const bounds = await page.getByRole('button', { name: 'Импортировать летлиб' }).evaluate(button => {
+        const outer = button.getBoundingClientRect()
+        const text = document.createRange()
+        text.selectNodeContents(button.querySelector('span')!)
+        const inner = [button.querySelector('svg')!.getBoundingClientRect(), ...text.getClientRects()]
+        return inner.map(rect => Math.min(rect.left - outer.left, outer.right - rect.right,
+          rect.top - outer.top, outer.bottom - rect.bottom))
+      })
+      expect(Math.min(...bounds)).toBeGreaterThan(1)
     }
     await local(page)
     await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
@@ -536,6 +548,7 @@ for (const width of [320, 360, 390, 430, 1280]) {
     await check('01-home')
     await go(page, 'Мои летлибы')
     await expect(page.getByRole('heading', { name: 'Мои летлибы', exact: true })).toBeVisible()
+    await checkImportButton()
     await check('02-libraries')
     await go(page, 'Статистика')
     await expect(page.getByRole('heading', { name: 'Статистика', exact: true })).toBeVisible()
@@ -549,6 +562,9 @@ for (const width of [320, 360, 390, 430, 1280]) {
     expect(lightHero.artwork).toEqual(darkHero.artwork)
     expect(lightHero.filter).not.toEqual(darkHero.filter)
     await check('05-light')
+    await go(page, 'Мои летлибы')
+    await checkImportButton()
+    await check('05-light-libraries')
     await go(page, 'Настройки')
     await page.getByRole('button', { name: 'Тёмная' }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

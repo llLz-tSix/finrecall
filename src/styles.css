@@ -66,6 +66,8 @@ main:focus { outline: none; }
 .page-heading .back-link { justify-self: start; color: var(--muted); min-height: 35px; }
 .page-actions { display: flex; align-items: stretch; gap: 9px; flex-wrap: wrap; }
 .page-actions > .button { flex: 1 1 125px; }
+.page-actions > .import-library-action { flex-basis: 12em; }
+.import-library-action > span { min-width: 0; overflow-wrap: anywhere; }
 .heading-line + .button, .page-actions + .input-shell, .page-actions + .empty { margin-top: 13px; }
 
 .hero { min-height: 140px; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
