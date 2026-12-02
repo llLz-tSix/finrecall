@@ -53,23 +53,37 @@ export function advanceProgress(previous: Progress | undefined, correct: boolean
 
 export const hard = (card: Card) => Boolean(card.progress?.errors && (card.progress.streak < 2 || card.progress.errors > card.progress.correct))
 export const due = (card: Card, now: number) => Boolean(card.progress && card.progress.due <= now)
-export function selectCards(cards: Card[], mode: Mode, count: Count, now = Date.now()) {
-  const selected = cards.filter(card => {
+export function selectCards(cards: Card[], mode: Mode, count: Count,
+  { now = Date.now(), randomOrder = true, random = Math.random } = {}) {
+  let selected = cards.filter(card => {
     if (mode === 'new') return !card.progress
     if (mode === 'hard') return hard(card)
     if (mode === 'review') return !card.progress || due(card, now)
     return true
-  }).sort((a, b) => {
-    const priority = (card: Card) => due(card, now) ? (hard(card) ? 0 : 1) : card.progress ? 3 : 2
-    return priority(a) - priority(b) || (a.progress?.due ?? 0) - (b.progress?.due ?? 0)
   })
+  if (randomOrder) {
+    const groups: Card[][] = [[], [], [], []]
+    for (const card of selected) {
+      const priority = due(card, now) ? (hard(card) ? 0 : 1) : hard(card) ? 2 : 3
+      groups[priority].push(card)
+    }
+    for (const group of groups) {
+      for (let i = group.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1))
+        const card = group[i]
+        group[i] = group[j]
+        group[j] = card
+      }
+    }
+    selected = groups.flat()
+  }
   return count === 'all' ? selected : selected.slice(0, count)
 }
 
 export type Attempt = { id: string; correct: boolean; retry: boolean }
-export type Run = { queue: string[]; position: number; total: number; attempts: Attempt[]; reverse: boolean }
-export const newRun = (cards: Card[], reverse: boolean): Run => ({
-  queue: cards.map(card => card.id), position: 0, total: cards.length, attempts: [], reverse,
+export type Run = { queue: string[]; position: number; total: number; attempts: Attempt[]; reverse: boolean; randomOrder: boolean }
+export const newRun = (cards: Card[], reverse: boolean, randomOrder = true): Run => ({
+  queue: cards.map(card => card.id), position: 0, total: cards.length, attempts: [], reverse, randomOrder,
 })
 export function recordAttempt(run: Run, correct: boolean): Run {
   const id = run.queue[run.position]
@@ -95,6 +109,21 @@ export function recordActivity(history: History, correct: boolean, now: Date): H
   days[today] = { attempts: day.attempts + 1, correct: day.correct + Number(correct) }
   const chain = history.lastDay === today ? history.chain : history.lastDay === shiftedDay(now, -1) ? history.chain + 1 : 1
   return { ...history, days, lastDay: today, chain, attempts: history.attempts + 1, correct: history.correct + Number(correct) }
+}
+
+export function activitySeries(history: History, now: Date, count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const day = shiftedDay(now, index - count + 1)
+    return { day, count: history.days[day]?.attempts ?? 0 }
+  })
+}
+
+export function activityCalendar(history: History, now: Date) {
+  const days = activitySeries(history, now, 30)
+  const offset = (new Date(days[0].day + 'T12:00:00').getDay() + 6) % 7
+  const padded: (typeof days[number] | null)[] = [...Array<null>(offset).fill(null), ...days]
+  while (padded.length % 7) padded.push(null)
+  return padded
 }
 
 export function getStats(data: AppData, now = new Date()) {

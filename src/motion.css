@@ -26,11 +26,16 @@
 
   .brand-lockup { animation: brand-enter 280ms var(--motion-ease); }
   .page-enter { animation: fade-enter var(--motion-enter) var(--motion-ease); }
-  .prompt { animation: card-turn 235ms var(--motion-ease); }
+  .prompt-in, .prompt-out { animation: card-in 220ms ease-in-out both; }
+  .prompt-out { animation-name: card-out; visibility: visible; }
   .library-row:nth-child(-n+8), .demo-card { animation: content-enter var(--motion-enter) var(--motion-ease); }
   .notice, .save-status, .answer-result { animation: fade-enter var(--motion-quick) ease-out; }
   .modal[open] { animation: dialog-enter var(--motion-enter) var(--motion-ease); }
   .modal[open]::backdrop { animation: fade-enter var(--motion-quick) ease-out; }
+  .spotlight-tour[open] { animation: fade-enter var(--motion-enter) ease-out; }
+  .tour-hole { transition: top 290ms ease-in-out, left 290ms ease-in-out, width 290ms ease-in-out, height 290ms ease-in-out; }
+  .tour-panel { transition: top 290ms ease-in-out, left 290ms ease-in-out; }
+  .tour-copy { animation: fade-enter var(--motion-enter) ease-out; }
 
   .graded-input { animation: answer-shake 220ms ease-out; }
   .answer-result.success { animation: correct-answer 320ms ease-out; }
@@ -66,8 +71,11 @@
 @keyframes fade-enter {
   from { opacity: .3; }
 }
-@keyframes card-turn {
-  from { opacity: .52; transform: perspective(650px) translateX(6px) rotateY(-7deg); }
+@keyframes card-in {
+  0%, 40% { opacity: 0; transform: translateX(12px); }
+}
+@keyframes card-out {
+  55%, 100% { opacity: 0; transform: translateX(-12px); }
 }
 @keyframes dialog-enter {
   from { opacity: 0; transform: translateY(5px) scale(.985); }

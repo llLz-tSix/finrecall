@@ -27,7 +27,7 @@ function inspect(text: string): Manifest | undefined {
   const head = JSON.parse(text) as Partial<Manifest> | null
   if (!head || typeof head.version !== 'string' || !/^\d{13}-[\da-f-]{36}$/.test(head.version)
     || typeof head.count !== 'number' || !Number.isInteger(head.count) || head.count < 0 || head.count > maxBlocks)
-    throw new Error('Повреждён индекс хранилища FinRecall.')
+    throw new Error('Повреждён индекс хранилища Letlib | FU.')
   return { version: head.version, count: head.count }
 }
 const blockPrefix = (head: Manifest) => prefix + 'v_' + head.version + '_'
@@ -44,7 +44,7 @@ export function splitSnapshot(value: string) {
     current += character
   }
   if (current) blocks.push(current)
-  if (blocks.length > maxBlocks) throw new Error('Превышен лимит хранилища FinRecall. Экспортируйте архив и уменьшите объём библиотеки.')
+  if (blocks.length > maxBlocks) throw new Error('Превышен лимит хранилища Letlib | FU. Экспортируйте архив и уменьшите объём летлиба.')
   return blocks
 }
 

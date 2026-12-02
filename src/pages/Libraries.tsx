@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ArrowRight, BookOpen, Download, Folder, Layers, Pencil, Play, Plus, Search, Sparkles, Trash2 } from 'lucide-react'
+import { ArrowRight, BookOpen, Download, FileUp, Folder, Layers, Pencil, Play, Plus, Search, Share, Sparkles, Trash2 } from 'lucide-react'
+import { libraryFilename, makeLibraryFile } from '../archive'
 import { copyDemo, demoLibraries } from '../demo'
 import { saveDownload } from '../imports'
 import { icons, learned, limits, makeCard, makeLibrary, percent, replaceLibrary, type AppData, type Card, type CardFields, type Library, type LibraryIcon } from '../model'
@@ -8,48 +9,83 @@ import { Bar, Empty, ErrorMessage, Glyph, Heading, iconNames, IconButton, Librar
 
 export type Confirm = (title: string, detail: string, action: () => Promise<boolean> | boolean, label?: string) => void
 type Actions = { save: Save; busy: boolean }
-export function Libraries({ data, create, demos, open }: { data: AppData; create: () => void; demos: () => void; open: (id: string) => void }) {
+export function Libraries({ data, create, demos, importLibrary, open }: { data: AppData; create: () => void; demos: () => void; importLibrary: () => void; open: (id: string) => void }) {
   const [query, setQuery] = useState('')
   const entries = [...data.libraries].sort((a, b) => b.updatedAt - a.updatedAt)
     .filter(library => !query.trim() || normalize(library.name + ' ' + library.description).includes(normalize(query)))
   return <>
-    <Heading title="Библиотеки" description="Твои подборки слов, терминов и определений." />
+    <Heading title="Мои летлибы" description="Твои подборки слов, терминов и определений." />
     <div className="page-actions">
-      <button className="button primary" onClick={create}><Plus size={19} />Создать библиотеку</button>
-      <button className="button secondary" onClick={demos}><Sparkles size={18} />Готовые</button>
+      <button className="button primary" data-tour="create" onClick={create}><Plus size={19} />Создать летлиб</button>
+      <button className="button secondary" data-tour="catalog" onClick={demos}><Sparkles size={18} />Каталог летлибов</button>
+      <button className="button secondary" data-tour="import-library" onClick={importLibrary}><FileUp size={18} />Импортировать летлиб</button>
     </div>
-    {!!data.libraries.length && <label className="input-shell"><Search size={19} /><input type="search" aria-label="Поиск библиотек"
-      placeholder="Поиск библиотек" value={query} onChange={event => setQuery(event.target.value)} /></label>}
+    {!!data.libraries.length && <label className="input-shell"><Search size={19} /><input type="search" aria-label="Поиск летлибов"
+      placeholder="Поиск летлибов" value={query} onChange={event => setQuery(event.target.value)} /></label>}
     {entries.length ? <div className="list section-space">{entries.map(library => <LibraryRow key={library.id} library={library} open={() => open(library.id)} />)}</div>
-      : <Empty title={query ? 'Ничего не найдено' : 'Библиотек пока нет'} icon={<Folder />}>
+      : <Empty title={query ? 'Ничего не найдено' : 'Летлибов пока нет'} icon={<Folder />}>
         {query ? 'Попробуй изменить запрос.' : 'Создай подборку или начни с готовых материалов.'}
       </Empty>}
   </>
 }
-export function Examples({ data, save, busy, back, open }: Actions & { data: AppData; back: () => void; open: (id: string) => void }) {
+function CatalogAction({ data, demo, save, busy, open }: Actions & {
+  data: AppData; demo: typeof demoLibraries[number]; open: (id: string) => void
+}) {
+  const current = data.libraries.find(library => library.demo === demo.id)
+  return <button className="button secondary compact wide" disabled={busy} onClick={async () => {
+    if (current) { open(current.id); return }
+    const library = copyDemo(demo)
+    if (await save(state => ({ ...state, libraries: [...state.libraries, library] }))) open(library.id)
+  }}>{current ? <ArrowRight size={17} /> : <Plus size={17} />}{current ? 'Открыть летлиб' : 'Добавить летлиб'}</button>
+}
+
+export function Examples({ data, save, busy, back, open, preview }: Actions & {
+  data: AppData; back: () => void; open: (id: string) => void; preview: (id: string) => void
+}) {
+  const [query, setQuery] = useState('')
+  const needle = normalize(query)
+  const matches = demoLibraries.filter(demo => !needle || [demo.name, demo.description, ...demo.cards.map(([question]) => question)]
+    .some(field => normalize(field).includes(needle)))
   return <>
-    <Heading title="Готовые библиотеки" description="Учебные примеры, которые можно добавить и редактировать." back={back} />
-    <div className="list">{demoLibraries.map(demo => {
-      const current = data.libraries.find(library => library.demo === demo.id)
-      return <article className="panel demo-card" key={demo.id}>
+    <Heading title="Каталог летлибов" description="Готовые подборки для самостоятельной учёбы." back={back} />
+    <label className="input-shell catalog-search"><Search size={19} /><input type="search" aria-label="Поиск по каталогу"
+      placeholder="Тема или термин" value={query} onChange={event => setQuery(event.target.value)} /></label>
+    {!matches.length && <Empty title="По этому запросу ничего нет">Попробуй другую тему или термин.</Empty>}
+    <div className="list">{matches.map(demo => <article className="panel demo-card" key={demo.id}>
         <div className="demo-header"><span className="library-icon"><Glyph icon={demo.icon} /></span>
-          <div><h2>{demo.name}</h2><p>{demo.cards.length} карточек</p></div></div>
+          <div><h2>{demo.name}</h2><p>Карточек: {demo.cards.length}</p></div></div>
         <p>{demo.description}</p>
-        <button className="button secondary compact wide" disabled={busy} onClick={async () => {
-          if (current) { open(current.id); return }
-          const library = copyDemo(demo)
-          if (await save(state => ({ ...state, libraries: [...state.libraries, library] }))) open(library.id)
-        }}>{current ? <ArrowRight size={17} /> : <Plus size={17} />}{current ? 'Открыть библиотеку' : 'Добавить библиотеку'}</button>
-      </article>
-    })}</div>
+        <div className="page-actions">
+          <button className="button secondary compact" onClick={() => preview(demo.id)}><BookOpen size={17} />Предпросмотр</button>
+          <CatalogAction data={data} demo={demo} save={save} busy={busy} open={open} />
+        </div>
+      </article>)}</div>
   </>
+}
+
+export function CatalogPreview({ id, data, save, busy, back, open }: Actions & {
+  id: string; data: AppData; back: () => void; open: (id: string) => void
+}) {
+  const demo = demoLibraries.find(entry => entry.id === id)
+  if (!demo) return <Heading title="Летлиб недоступен" back={back} />
+  return <div className="stack">
+    <Heading title={demo.name} description={demo.description} back={back} />
+    <div className="panel form-panel form">
+      <div className="demo-header"><span className="library-icon"><Glyph icon={demo.icon} /></span>
+        <div><h2>Примеры карточек</h2><p className="muted">Всего карточек: {demo.cards.length}</p></div></div>
+      <ul className="plain preview-list">{demo.cards.slice(0, 5).map(([question, answer, alternative]) =>
+        <li key={question}><div><strong>{question}</strong><small>{answer}</small>
+          {alternative && <small>Также подходит: {alternative}</small>}</div></li>)}</ul>
+      <CatalogAction data={data} demo={demo} save={save} busy={busy} open={open} />
+    </div>
+  </div>
 }
 export function LibraryForm({ library, back, done, save, busy }: Actions & { library?: Library; back: () => void; done: (id: string) => void }) {
   const [name, setName] = useState(library?.name ?? '')
   const [description, setDescription] = useState(library?.description ?? '')
   const [icon, setIcon] = useState<LibraryIcon>(library?.icon ?? 'folder')
   return <>
-    <Heading title={library ? 'Редактировать библиотеку' : 'Новая библиотека'} back={back} />
+    <Heading title={library ? 'Редактировать летлиб' : 'Новый летлиб'} back={back} />
     <form className="form panel form-panel" onSubmit={async event => {
       event.preventDefault()
       if (!name.trim()) return
@@ -61,12 +97,13 @@ export function LibraryForm({ library, back, done, save, busy }: Actions & { lib
       <label className="field">Описание <small>необязательно</small><textarea rows={3} value={description} onChange={event => setDescription(event.target.value)} maxLength={limits.description} placeholder="О чём эта подборка?" /></label>
       <fieldset><legend>Иконка</legend><div className="icon-picker">{icons.map(item =>
         <IconButton key={item} label={iconNames[item]} aria-pressed={icon === item} onClick={() => setIcon(item)}><Glyph icon={item} /></IconButton>)}</div></fieldset>
-      <button className="button primary wide" disabled={busy || !name.trim()}>{library ? 'Сохранить библиотеку' : 'Создать библиотеку'}</button>
+      <button className="button primary wide" disabled={busy || !name.trim()}>{library ? 'Сохранить летлиб' : 'Создать летлиб'}</button>
     </form>
   </>
 }
-export function LibraryDetail({ library, back, edit, add, train, editCard, save, busy, confirm, removed }: Actions & {
-  library: Library; back: () => void; edit: () => void; add: () => void; train: () => void; editCard: (id: string) => void; confirm: Confirm; removed: () => void
+export function LibraryDetail({ library, back, edit, add, train, share, editCard, save, busy, confirm, removed }: Actions & {
+  library: Library; back: () => void; edit: () => void; add: () => void; train: () => void; share: () => void
+  editCard: (id: string) => void; confirm: Confirm; removed: () => void
 }) {
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(50)
@@ -77,13 +114,13 @@ export function LibraryDetail({ library, back, edit, add, train, editCard, save,
   const ready = library.cards.filter(card => due(card, Date.now())).length
   return <>
     <Heading title={library.name} description={library.description} back={back}
-      action={<IconButton className="surface" label="Редактировать библиотеку" onClick={edit}><Pencil size={20} /></IconButton>} />
+      action={<IconButton className="surface" label="Редактировать летлиб" onClick={edit}><Pencil size={20} /></IconButton>} />
     <div className="panel detail-progress"><span className="library-icon"><Glyph icon={library.icon} /></span>
       <div><div className="heading-line"><strong>{completed} из {total} изучено</strong><small>{ready} к повторению</small></div>
-        <Bar value={percent(completed, total)} label="Прогресс библиотеки" /></div></div>
+        <Bar value={percent(completed, total)} label="Прогресс летлиба" /></div></div>
     <div className="page-actions">
       <button className="button primary" onClick={train} disabled={!total}><Play size={17} fill="currentColor" />Тренироваться</button>
-      <button className="button secondary" onClick={add}><Plus size={19} />Добавить</button>
+      <button className="button secondary" data-tour="add-cards" onClick={add}><Plus size={19} />Добавить</button>
     </div>
     <section className="stack card-section" aria-labelledby="cards-title">
       <div className="heading-line"><h2 id="cards-title">Карточки</h2><span className="muted">{total}</span></div>
@@ -104,9 +141,9 @@ export function LibraryDetail({ library, back, edit, add, train, editCard, save,
       {shown < list.length && <button className="button secondary" onClick={() => setShown(shown + 50)}>Показать ещё</button>}
     </section>
     <div className="page-actions footer-actions">
-      <button className="button secondary" onClick={() => saveDownload('finrecall-library.json',
-        JSON.stringify({ format: 'finrecall-library', schema: 2, library }, null, 2))}><Download size={18} />Экспортировать</button>
-      <button className="button danger" disabled={busy} onClick={() => confirm('Удалить библиотеку?',
+      <button className="button secondary" data-tour="share" onClick={share}><Share size={18} />Поделиться летлибом</button>
+      <button className="button secondary" onClick={() => saveDownload(libraryFilename, makeLibraryFile(library))}><Download size={18} />Экспортировать</button>
+      <button className="button danger" disabled={busy} onClick={() => confirm('Удалить летлиб?',
         '«' + library.name + '» и все её карточки будут удалены. Общая статистика попыток сохранится.', async () => {
           const success = await save(data => ({ ...data, libraries: data.libraries.filter(item => item.id !== library.id) }))
           if (success) removed()
@@ -152,7 +189,7 @@ export function AddMaterials({ library, back, manual, importText, importFile }: 
   const items = [[Pencil, 'Добавить вручную', 'Одна карточка с ответом и заметкой', manual],
     [Layers, 'Вставить текст', 'Новый термин и ответ на каждой строке', importText],
     [Download, 'Импортировать файл', 'TXT, CSV или XLSX · до 4 МБ', importFile]] as const
-  return <><Heading title="Пополнить библиотеку" description={library.name} back={back} />
+  return <><Heading title="Пополнить летлиб" description={library.name} back={back} />
     <div className="list">{items.map(([Icon, name, description, action]) => <button key={name} className="panel library-row" onClick={action}>
       <span className="library-icon"><Icon size={22} /></span><span className="library-row-body"><strong>{name}</strong><small>{description}</small></span><ArrowRight size={17} />
     </button>)}</div></>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, BookOpen, Calculator, ChevronRight, CircleAlert, FlaskConical, Folder, Landmark, Languages, Layers, LoaderCircle, Target, TrendingUp, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, Calculator, ChartColumn, ChevronRight, CircleAlert, Dice5, FlaskConical, Folder, Landmark, Languages, Layers, LoaderCircle, Network, ReceiptText, Scale, Target, TrendingUp, Wallet, X, Globe2, BookText } from 'lucide-react'
 import { learned, percent, type AppData, type Library, type LibraryIcon } from './model'
 import mark from './assets/finuniversity.svg'
 
@@ -7,10 +7,14 @@ export type Save = (update: (data: AppData) => AppData) => Promise<boolean>
 const glyphs = {
   folder: Folder, finance: Landmark, economics: TrendingUp, language: Languages,
   math: Calculator, book: BookOpen, science: FlaskConical, target: Target,
+  macro: Globe2, bank: Wallet, accounting: BookText, tax: ReceiptText,
+  probability: Dice5, statistics: ChartColumn, law: Scale, management: Network,
 }
 export const iconNames: Record<LibraryIcon, string> = {
   folder: 'Папка', finance: 'Финансы', economics: 'Экономика', language: 'Языки',
   math: 'Математика', book: 'Книга', science: 'Наука', target: 'Цель',
+  macro: 'Макроэкономика', bank: 'Банк', accounting: 'Учёт', tax: 'Налоги',
+  probability: 'Вероятность', statistics: 'Статистика', law: 'Право', management: 'Менеджмент',
 }
 export function Glyph({ icon, size = 22 }: { icon: LibraryIcon; size?: number }) {
   const Icon = glyphs[icon]
@@ -22,7 +26,7 @@ export function IconButton({ label, className = '', ...props }: ButtonHTMLAttrib
 export function Brand({ back, action }: { back?: () => void; action?: ReactNode }) {
   return <header className="brand">
     <span>{back && <IconButton label="Назад" onClick={back}><ArrowLeft size={22} /></IconButton>}</span>
-    <div className="brand-lockup"><img src={mark} alt="" width="31" height="33" /><span>FINRECALL</span></div>
+    <div className="brand-lockup"><img src={mark} alt="" width="31" height="33" /><span>Letlib | FU</span></div>
     <span>{action}</span>
   </header>
 }

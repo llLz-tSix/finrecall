@@ -1,9 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { applyImport, csvRows, decodeText, guessMapping, previewRows, textRows } from '../src/imports'
 import { initialData, learned, makeCard } from '../src/model'
-import { advanceProgress, answerOptions, checkAnswer, newRun, promptFor, getStats, recordActivity, recordAttempt, selectCards } from '../src/training'
+import { activityCalendar, activitySeries, advanceProgress, answerOptions, checkAnswer, newRun, promptFor, getStats, recordActivity, recordAttempt, selectCards } from '../src/training'
+import { copyDemo, demoLibraries } from '../src/demo'
 
 const card = (question: string, answer = 'ответ', alternatives: string[] = []) => makeCard({ question, answer, alternatives, note: '' })
+
+describe('Каталог летлибов', () => {
+  it('содержит 12 тематических подборок с 20 уникальными карточками в каждой', () => {
+    expect(demoLibraries).toHaveLength(12)
+    expect(new Set(demoLibraries.map(demo => demo.id)).size).toBe(12)
+    expect(new Set(demoLibraries.map(demo => demo.icon)).size).toBe(12)
+    for (const demo of demoLibraries) {
+      expect(demo.description.trim()).not.toBe('')
+      expect(demo.cards).toHaveLength(20)
+      expect(new Set(demo.cards.map(([question]) => question)).size).toBe(20)
+      for (const fields of demo.cards) expect(fields.every(field => !!field?.trim())).toBe(true)
+    }
+    const first = copyDemo(demoLibraries[0])
+    const second = copyDemo(demoLibraries[0])
+    expect(first.cards[0].id).not.toBe(second.cards[0].id)
+    expect(first.cards.every(item => !item.progress)).toBe(true)
+    expect(first.cards.map(item => item.answer)).toEqual(second.cards.map(item => item.answer))
+  })
+})
 
 describe('Проверка ответов', () => {
   it('нормализует Unicode, пробелы, кавычки, регистр и ё', () => {
@@ -43,6 +63,18 @@ describe('Проверка ответов', () => {
 })
 
 describe('Повторение и статистика', () => {
+  it('выводит фактическую активность за 7 и 30 дней и выравнивает календарь по неделям', () => {
+    const now = new Date(2026, 11, 2, 12)
+    const data = initialData()
+    data.history = recordActivity(data.history, false, new Date(2026, 10, 4, 12))
+    data.history = recordActivity(data.history, true, now)
+    expect(activitySeries(data.history, now, 7).reduce((sum, day) => sum + day.count, 0)).toBe(1)
+    const calendar = activityCalendar(data.history, now)
+    expect(calendar.length % 7).toBe(0)
+    expect(calendar.filter(Boolean)).toHaveLength(30)
+    expect(calendar.filter(day => day?.count)).toHaveLength(2)
+    expect(calendar.findIndex(item => item?.day === '2026-12-02') % 7).toBe(2)
+  })
   it('повышает уровень по интервалам 1, 3, 7, 14 и 30 дней и понижает при ошибке', () => {
     const time = 1760000000000
     const day = 86400000
@@ -62,10 +94,10 @@ describe('Повторение и статистика', () => {
     const mistake = { ...card('B'), progress: advanceProgress(undefined, false, now) }
     const unseen = card('C')
     const all = [recent, unseen, mistake]
-    expect(selectCards(all, 'review', 20, now)).toEqual([mistake, unseen])
-    expect(selectCards(all, 'hard', 10, now)).toEqual([mistake])
-    expect(selectCards(all, 'new', 10, now)).toEqual([unseen])
-    expect(selectCards(all, 'all', 'all', now)).toHaveLength(3)
+    expect(selectCards(all, 'review', 20, { now })).toEqual([mistake, unseen])
+    expect(selectCards(all, 'hard', 10, { now })).toEqual([mistake])
+    expect(selectCards(all, 'new', 10, { now })).toEqual([unseen])
+    expect(selectCards(all, 'all', 'all', { now })).toHaveLength(3)
   })
   it('вставляет одну повторную попытку через две карточки', () => {
     const cards = ['A', 'B', 'C', 'D'].map(name => card(name))
@@ -74,6 +106,23 @@ describe('Повторение и статистика', () => {
     run = recordAttempt({ ...run, position: 3 }, false)
     expect(run.queue).toHaveLength(5)
     expect(run.attempts.map(item => item.retry)).toEqual([false, true])
+  })
+  it('перемешивает внутри приоритетов и сохраняет порядок исходного списка при отключении', () => {
+    const now = 1760000000000
+    const difficult = { ...card('A'), progress: advanceProgress(undefined, false, now) }
+    const expired = { ...card('B'), progress: advanceProgress(undefined, true, now - 172800000) }
+    const newCards = ['C', 'D', 'E'].map(question => card(question))
+    const library = [newCards[0], expired, ...newCards.slice(1), difficult]
+    const first = selectCards(library, 'all', 'all', { now, random: () => 0 })
+    const second = selectCards(library, 'all', 'all', { now, random: () => 0.99 })
+    expect(first.slice(0, 2)).toEqual([difficult, expired])
+    expect(second.slice(0, 2)).toEqual([difficult, expired])
+    expect(first.slice(2)).not.toEqual(second.slice(2))
+    expect(new Set(first).size).toBe(library.length)
+    expect(selectCards(library, 'all', 10, { now, randomOrder: false })).toEqual(library)
+    expect(selectCards(library, 'new', 'all', { now, randomOrder: false })).toEqual(newCards)
+    expect(selectCards(library, 'review', 'all', { now, randomOrder: false })).toEqual(library)
+    expect(selectCards(library, 'hard', 'all', { now, randomOrder: false })).toEqual([difficult])
   })
   it('считает точность, дни подряд, срок повторения и хранит максимум 30 дней', () => {
     const data = initialData()
@@ -107,7 +156,7 @@ describe('Импорт', () => {
     expect(csvRows('term,definition\nWord,Meaning')).toHaveLength(2)
     expect(() => csvRows('a;b\n"незакрыто;поле')).toThrow()
   })
-  it('обнаруживает дубликаты внутри файла и библиотеки и не меняет исходный массив', () => {
+  it('обнаруживает дубликаты внутри файла и летлиба и не меняет исходный массив', () => {
     const existing = card('Счёт', 'Старый')
     const rows = textRows('счет — Новый\nСпрос — Demand\nспрос — Search\nНекорректная строка')
     const { counts, preview } = previewRows(rows, guessMapping(rows), [existing])

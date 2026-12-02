@@ -7,12 +7,12 @@ const nav = (page: Page) => page.getByRole('navigation', { name: 'Основно
 const go = (page: Page, title: string) => nav(page).getByRole('button', { name: title, exact: true }).click()
 const local = async (page: Page) => { await page.route(sdkURL, route => route.fulfill({ body: '/* Browser mode */', contentType: 'text/javascript' })); await page.goto('./') }
 const newLibrary = async (page: Page, name = libraryName) => {
-  await go(page, 'Библиотеки')
-  await page.getByRole('button', { name: 'Создать библиотеку' }).click()
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await page.getByLabel('Название').fill(name)
   await page.getByLabel('Описание').fill('Личная подборка')
   await page.getByRole('button', { name: 'Книга', exact: true }).click()
-  await page.getByRole('button', { name: 'Создать библиотеку' }).click()
+  await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
 }
 const newCard = async (page: Page, question: string, answer: string, alternatives?: string) => {
@@ -22,7 +22,7 @@ const newCard = async (page: Page, question: string, answer: string, alternative
   await page.getByLabel('Правильный ответ').fill(answer)
   if (alternatives) await page.getByLabel(/Альтернативные ответы/).fill(alternatives)
   await page.getByRole('button', { name: 'Сохранить карточку' }).click()
-  await expect(page.getByRole('heading', { name: 'Пополнить библиотеку' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Пополнить летлиб' })).toBeVisible()
   await page.getByRole('button', { name: 'Назад' }).click()
   await expect(page.getByText(question, { exact: true })).toBeVisible()
 }
@@ -33,10 +33,11 @@ const openImport = async (page: Page, type: 'text' | 'file') => {
 async function chooseFile(page: Page, name: string, buffer: Buffer) {
   await page.getByLabel('Выбрать файл').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
 }
-async function start(page: Page, options: { mode?: string; reverse?: boolean } = {}) {
+async function start(page: Page, options: { mode?: string; reverse?: boolean; originalOrder?: boolean } = {}) {
   await page.getByRole('button', { name: 'Тренироваться' }).click()
   if (options.mode) await page.getByRole('radio', { name: options.mode }).check()
   if (options.reverse) await page.getByRole('checkbox', { name: 'От ответа к вопросу' }).check()
+  if (options.originalOrder) await page.getByRole('checkbox', { name: 'Случайный порядок' }).uncheck()
   await page.getByRole('button', { name: 'Начать тренировку' }).click()
 }
 const grade = async (page: Page, text: string) => {
@@ -44,17 +45,23 @@ const grade = async (page: Page, text: string) => {
   await page.getByRole('button', { name: 'Проверить' }).click()
 }
 
-test('первый запуск, готовые библиотеки и отсутствие фиктивного прогресса', async ({ page }) => {
+test('первый запуск, готовые летлибы и отсутствие фиктивного прогресса', async ({ page }) => {
   await local(page)
   await expect(page.getByText('Локальный режим')).toBeVisible()
   await expect(page.getByText('0 из 0')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Библиотек пока нет' })).toBeVisible()
-  await page.getByRole('button', { name: 'Готовые библиотеки' }).click()
-  await expect(page.getByRole('heading', { name: 'Готовые библиотеки' })).toBeVisible()
-  await expect(page.getByRole('article')).toHaveCount(4)
+  await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
+  await page.getByRole('button', { name: 'Каталог летлибов' }).click()
+  await expect(page.getByRole('heading', { name: 'Каталог летлибов' })).toBeVisible()
+  await expect(page.getByRole('article')).toHaveCount(12)
+  await page.getByRole('searchbox', { name: 'Поиск по каталогу' }).fill('Деловой английский')
+  await expect(page.getByRole('article')).toHaveCount(1)
   const english = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Деловой английский' }) })
-  await english.getByRole('button', { name: 'Добавить библиотеку' }).click()
-  await expect(page.getByText('0 из 10 изучено')).toBeVisible()
+  await english.getByRole('button', { name: 'Предпросмотр' }).click()
+  await expect(page.getByText('Всего карточек: 20')).toBeVisible()
+  await expect(page.getByText('Также подходит: Шанс')).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('finrecall_root'))).toBeNull()
+  await page.getByRole('button', { name: 'Добавить летлиб' }).click()
+  await expect(page.getByText('0 из 20 изучено')).toBeVisible()
   await expect(page.getByText('Nevertheless')).toBeVisible()
 })
 
@@ -72,9 +79,9 @@ test('создание, переименование, поиск, редакти
   await page.getByRole('button', { name: 'Удалить «Инфляция»' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
   await expect(page.getByLabel('Поиск карточек')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Редактировать библиотеку' }).click()
+  await page.getByRole('button', { name: 'Редактировать летлиб' }).click()
   await page.getByLabel('Название').fill('Мои финансы')
-  await page.getByRole('button', { name: 'Сохранить библиотеку' }).click()
+  await page.getByRole('button', { name: 'Сохранить летлиб' }).click()
   await expect(page.getByRole('heading', { name: 'Мои финансы' })).toBeVisible()
 })
 
@@ -116,7 +123,7 @@ test('CSV и XLSX: заголовки, выбор листов и ручное �
   await expect(page.getByText('Валовый внутренний продукт')).toBeVisible()
 })
 
-test('неудачные импорты не меняют библиотеку и пользовательский HTML остаётся текстом', async ({ page }) => {
+test('неудачные импорты не меняют летлиб и пользовательский HTML остаётся текстом', async ({ page }) => {
   await local(page)
   await newLibrary(page)
   await newCard(page, '<img src=x onerror=alert(1)>', 'пример')
@@ -138,7 +145,7 @@ test('тренировка, повтор ошибок, результат, ст�
   await newLibrary(page)
   await newCard(page, 'Молоко', 'milk')
   await newCard(page, 'Nevertheless', 'Тем не менее', 'Однако')
-  await start(page)
+  await start(page, { originalOrder: true })
   await expect(page.getByRole('heading', { name: 'Молоко' })).toBeVisible()
   await expect(page.getByText('milk', { exact: true })).toHaveCount(0)
   await grade(page, 'tea')
@@ -164,8 +171,15 @@ test('тренировка, повтор ошибок, результат, ст�
   await page.getByRole('dialog').getByRole('button', { name: 'Выйти' }).click()
   await go(page, 'Статистика')
   await expect(page.getByText('67%', { exact: true })).toBeVisible()
+  await expect(page.getByRole('progressbar', { name: 'Освоение материала' })).toHaveAttribute('aria-valuenow', '100')
+  await expect(page.getByRole('img', { name: /Календарь активности/ }).locator('[data-level]')).toHaveCount(30)
+  await expect(page.getByRole('img', { name: /Календарь активности/ }).locator('[data-level="1"]')).toHaveCount(1)
   await page.getByRole('button', { name: '30 дней', exact: true }).click()
   await expect(page.getByText('3 попыток за 30 дней')).toBeVisible()
+  await page.getByRole('button', { name: 'Повторить ошибки' }).click()
+  await expect(page.getByRole('heading', { name: 'Молоко' })).toBeVisible()
+  await page.getByRole('button', { name: 'Назад' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Выйти' }).click()
   await page.reload()
   await expect(page.getByText('2 из 2', { exact: true })).toBeVisible()
   await go(page, 'Статистика')
@@ -177,31 +191,35 @@ test('темы, экспорт, подтверждение удаления, в�
   await newLibrary(page)
   await newCard(page, 'Ставка', 'Процент')
   await go(page, 'Настройки')
+  const randomOrder = page.getByRole('checkbox', { name: 'Случайный порядок' })
+  await expect(randomOrder).toBeChecked()
+  await randomOrder.uncheck()
   await page.getByRole('button', { name: 'Светлая' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await go(page, 'Настройки')
+  await expect(randomOrder).not.toBeChecked()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Экспортировать архив' }).click()
   const file = await download
   const path = await file.path()
   const archive = await readFile(path!)
-  await go(page, 'Библиотеки')
+  await go(page, 'Мои летлибы')
   await page.getByRole('button', { name: /Мои термины/ }).click()
   const libraryDownload = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Экспортировать' }).click()
-  expect((await libraryDownload).suggestedFilename()).toBe('finrecall-library.json')
+  expect((await libraryDownload).suggestedFilename()).toBe('letlib.json')
   await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Отмена' }).click()
   await expect(page.getByText('Ставка')).toBeVisible()
   await page.getByRole('button', { name: 'Удалить', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Удалить', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Библиотек пока нет' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
   await go(page, 'Настройки')
   await page.getByLabel('Восстановить из архива').setInputFiles({ name: 'archive.json', mimeType: 'application/json', buffer: archive })
   await page.getByRole('dialog').getByRole('button', { name: 'Восстановить', exact: true }).click()
-  await go(page, 'Библиотеки')
+  await go(page, 'Мои летлибы')
   await page.getByRole('button', { name: /Мои термины/ }).click()
   await start(page)
   await grade(page, 'Процент')
@@ -222,6 +240,110 @@ test('темы, экспорт, подтверждение удаления, в�
   await expect(page.getByRole('button', { name: 'Тёмная', exact: true })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('обмен летлибом между аккаунтами, повторный импорт и независимые изменения', async ({ page, browser }) => {
+  await page.setViewportSize({ width: 390, height: 840 })
+  const sender = await mockTelegram(page)
+  await page.addInitScript(() => Object.defineProperty(navigator, 'canShare', { value: () => false, configurable: true }))
+  await page.goto('./')
+  await newLibrary(page)
+  await newCard(page, 'Ставка', 'Процент', 'Тариф\nНорма')
+  await newCard(page, 'Спрос', 'Demand')
+  await page.getByRole('button', { name: 'Редактировать «Ставка»' }).click()
+  await page.getByLabel('Заметка').fill('Сравнить с тарифом')
+  await page.getByRole('button', { name: 'Сохранить карточку' }).click()
+  await start(page, { originalOrder: true })
+  await grade(page, 'Тариф')
+  await page.getByRole('button', { name: 'Следующая карточка' }).click()
+  await grade(page, 'Demand')
+  await page.getByRole('button', { name: 'Завершить тренировку' }).click()
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: /Мои термины/ }).click()
+  await expect(page.getByText('2 из 2 изучено')).toBeVisible()
+  await page.getByRole('button', { name: 'Поделиться летлибом' }).click()
+  await expect(page.getByRole('button', { name: 'Отправить файл' })).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать файл' }).click()
+  const file = await readFile((await (await download).path())!)
+  const payload = JSON.parse(file.toString())
+  expect(payload.library.cards).toEqual([
+    { question: 'Ставка', answer: 'Процент', alternatives: ['Тариф', 'Норма'], note: 'Сравнить с тарифом' },
+    { question: 'Спрос', answer: 'Demand', alternatives: [], note: '' },
+  ])
+  expect(Object.keys(payload.library).sort()).toEqual(['cards', 'description', 'icon', 'name'])
+  const senderState = { ...sender.cloud }
+  const context = await browser.newContext({ viewport: { width: 390, height: 840 } })
+  try {
+    const recipient = await context.newPage()
+    const receiver = await mockTelegram(recipient)
+    await recipient.goto(page.url())
+    const open = async () => {
+      await go(recipient, 'Мои летлибы')
+      await recipient.getByRole('button', { name: 'Импортировать летлиб' }).click()
+    }
+    const pick = (buffer: Buffer) => recipient.getByLabel('Выбрать файл летлиба').setInputFiles({
+      name: 'letlib.json', mimeType: 'application/json', buffer,
+    })
+    await open()
+    await pick(Buffer.from('{'))
+    await expect(recipient.getByRole('alert')).toContainText('повреждён')
+    await expect(recipient.getByRole('button', { name: 'Добавить летлиб' })).toHaveCount(0)
+    await pick(file)
+    await expect(recipient.getByText('Карточек: 2')).toBeVisible()
+    await expect(recipient.getByText('Тариф · Норма')).toBeVisible()
+    await recipient.getByRole('button', { name: 'Добавить летлиб' }).click()
+    await expect(recipient.getByText('0 из 2 изучено')).toBeVisible()
+    await recipient.getByRole('button', { name: 'Редактировать «Ставка»' }).click()
+    await expect(recipient.getByLabel('Заметка')).toHaveValue('Сравнить с тарифом')
+    await recipient.getByLabel('Правильный ответ').fill('Ответ получателя')
+    await recipient.getByRole('button', { name: 'Сохранить карточку' }).click()
+    await open()
+    await pick(file)
+    await expect(recipient.getByLabel('Название копии')).toHaveValue('Мои термины (копия)')
+    await recipient.getByLabel('Название копии').fill('Термины друга')
+    await recipient.getByRole('button', { name: 'Добавить летлиб' }).click()
+    await expect(recipient.getByRole('heading', { name: 'Термины друга' })).toBeVisible()
+    await expect(recipient.getByText('Процент', { exact: true })).toBeVisible()
+    await go(recipient, 'Мои летлибы')
+    await recipient.getByRole('button', { name: /Мои термины/ }).click()
+    await expect(recipient.getByText('Ответ получателя')).toBeVisible()
+    expect(receiver.cloud.finrecall_root).not.toBe(sender.cloud.finrecall_root)
+    expect(sender.cloud).toEqual(senderState)
+  } finally { await context.close() }
+})
+
+test('импорт летлиба проверяет свободные ключи CloudStorage до записи', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 })
+  const existing = Object.fromEntries(Array.from({ length: 1023 }, (_, i) => ['occupied_' + i, 'used']))
+  const sdk = await mockTelegram(page, existing)
+  await page.goto('./')
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: 'Импортировать летлиб' }).click()
+  await page.getByLabel('Выбрать файл летлиба').setInputFiles({ name: 'copy.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({ format: 'finrecall-library', schema: 3,
+      library: { name: 'Термины', description: '', icon: 'folder', cards: [] } })) })
+  await page.getByRole('button', { name: 'Добавить летлиб' }).click()
+  await expect(page.getByRole('alert')).toContainText('Недостаточно места')
+  expect(sdk.cloud).toEqual(existing)
+  expect(sdk.calls).not.toContain('set')
+})
+
+test('передаёт JSON нативному меню, а после отказа оставляет скачивание', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'canShare', { value: () => true, configurable: true })
+    Object.defineProperty(navigator, 'share', { configurable: true, value: (data: ShareData) => {
+      document.documentElement.dataset.sharedFile = data.files?.[0]?.name
+      return Promise.reject(new DOMException('Unavailable target', 'NotAllowedError'))
+    } })
+  })
+  await local(page)
+  await newLibrary(page)
+  await page.getByRole('button', { name: 'Поделиться летлибом' }).click()
+  await page.getByRole('button', { name: 'Отправить файл' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-shared-file', 'letlib.json')
+  await expect(page.getByRole('alert')).toContainText('Не удалось открыть отправку')
+  await expect(page.getByRole('button', { name: 'Скачать файл' })).toBeEnabled()
+})
+
 test('Telegram SDK: имя, CloudStorage, ошибка сохранения, подтверждение записи и повторная загрузка', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 840 })
   const sdk = await mockTelegram(page)
@@ -230,15 +352,15 @@ test('Telegram SDK: имя, CloudStorage, ошибка сохранения, п�
   await expect(page.getByText('Локальный режим')).toHaveCount(0)
   await expect.poll(() => page.evaluate(() => (window as any).mockTelegram.ready && (window as any).mockTelegram.expanded)).toBe(true)
   await expect(page.locator('html')).toHaveCSS('--tg-top', '30px')
-  await go(page, 'Библиотеки')
-  await page.getByRole('button', { name: 'Создать библиотеку' }).click()
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await page.getByLabel('Название').fill(libraryName)
   sdk.failNextWrite()
-  await page.getByRole('button', { name: 'Создать библиотеку' }).click()
+  await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await expect(page.getByRole('alert')).toContainText('CloudStorage не подтвердил операцию')
   expect(sdk.cloud.finrecall_root).toBeUndefined()
   await expect(page.getByLabel('Название')).toHaveValue(libraryName)
-  await page.getByRole('button', { name: 'Создать библиотеку' }).click()
+  await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await expect(page.getByRole('heading', { name: libraryName })).toBeVisible()
   expect(sdk.calls).toContain('set')
   await page.reload()
@@ -289,18 +411,105 @@ test('микроанимации и настройка уменьшения дв
   await newLibrary(page)
   await newCard(page, 'Слово', 'Ответ')
   await start(page)
-  await expect(page.locator('.prompt')).toHaveCSS('animation-name', 'card-turn')
+  await expect(page.locator('.prompt')).toHaveCSS('animation-name', 'none')
   await grade(page, 'Ошибка')
   await expect(page.locator('.graded-input')).toHaveCSS('animation-name', 'answer-shake')
   await page.getByRole('button', { name: 'Следующая карточка' }).click()
   await expect(page.getByRole('textbox', { name: 'Твой ответ' })).toBeEmpty()
+  await expect(page.locator('.prompt-in')).toHaveCSS('animation-name', 'card-in')
   await expect(page.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await expect(page.locator('.prompt')).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.prompt-in')).toHaveCSS('animation-name', 'none')
   await grade(page, 'Ответ')
   await expect(page.locator('.answer-result.success')).toHaveCSS('animation-name', 'none')
   await page.getByRole('button', { name: 'Завершить тренировку' }).click()
   await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+})
+
+test('spotlight показывает все этапы, сохраняет завершение и запускается заново в другой теме', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 })
+  await local(page)
+  await expect(page).toHaveTitle('Letlib | FU')
+  await page.getByRole('button', { name: 'Пройти обучение', exact: true }).click()
+  const tour = page.getByRole('dialog', { name: 'Знакомство с Letlib | FU' })
+  await expect(tour.getByRole('button', { name: 'Назад' })).toBeDisabled()
+  const settingsIcon = await page.locator('[aria-label="Настройки приложения"]').boundingBox()
+  await page.mouse.click(settingsIcon!.x + settingsIcon!.width / 2, settingsIcon!.y + settingsIcon!.height / 2)
+  await expect(tour.getByText('Шаг 1 из 8')).toBeVisible()
+  const titles = ['Встречай Letlib | FU', 'Создай первый летлиб', 'Начни с готовой темы', 'Пополни карточки',
+    'Начни повторение', 'Следи за прогрессом', 'Поделись материалами', 'Можно начинать']
+  for (const [index, title] of titles.entries()) {
+    await expect(tour.getByRole('heading', { name: title })).toBeVisible()
+    await expect(tour.getByText('Шаг ' + (index + 1) + ' из 8')).toBeVisible()
+    const box = await tour.locator('.tour-panel').boundingBox()
+    expect(box!.x).toBeGreaterThanOrEqual(0)
+    expect(box!.x + box!.width).toBeLessThanOrEqual(320.5)
+    expect(box!.y + box!.height).toBeLessThanOrEqual(681)
+    if (index === 2) {
+      await tour.getByRole('button', { name: 'Назад' }).click()
+      await expect(tour.getByText('Шаг 2 из 8')).toBeVisible()
+      await tour.getByRole('button', { name: 'Далее' }).click()
+    }
+    await tour.getByRole('button', { name: index === 7 ? 'Начать обучение' : 'Далее' }).click()
+  }
+  await expect(tour).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Пройти обучение', exact: true })).toHaveCount(0)
+  await go(page, 'Настройки')
+  await page.getByRole('button', { name: 'Светлая' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', { name: 'Пройти обучение заново' }).click()
+  await expect(tour.getByText('Шаг 1 из 8')).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(tour.locator('.tour-copy')).toHaveCSS('animation-name', 'none')
+  await tour.getByRole('button', { name: 'Пропустить' }).click()
+  await expect(tour).toHaveCount(0)
+})
+
+test('пропуск первого предложения обучения сохраняется при перезагрузке', async ({ page }) => {
+  await local(page)
+  await page.getByRole('button', { name: 'Пропустить обучение' }).click()
+  await expect(page.getByRole('button', { name: 'Пройти обучение', exact: true })).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Пройти обучение', exact: true })).toHaveCount(0)
+})
+
+test('смена короткой карточки на длинную удерживает позиции во время движения и принимает быстрый клик один раз', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await local(page)
+  await newLibrary(page)
+  await newCard(page, 'Первый вопрос', 'Да')
+  const long = 'Длинное определение для проверки прокрутки. '.repeat(9).trim()
+  await newCard(page, long, 'Нет')
+  await start(page, { originalOrder: true })
+  await grade(page, 'Да')
+  const frames = await page.getByRole('button', { name: 'Следующая карточка' }).evaluate(async button => {
+    const track = () => ['.prompt-stack', '.answer-input', '.study-check', '.scoreboard'].map(selector =>
+      document.querySelector(selector)!.getBoundingClientRect().top + window.scrollY)
+    const initial = track()
+    const values: { movement: number[]; out: boolean; opacity: number }[] = []
+    ;(button as HTMLButtonElement).click()
+    ;(button as HTMLButtonElement).click()
+    const start = performance.now()
+    while (performance.now() - start < 340) {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      const current = document.querySelector('.prompt-in')
+      if (current) values.push({ movement: track().map((top, index) => Math.abs(top - initial[index])),
+        out: !!document.querySelector('.prompt-out'), opacity: Number(getComputedStyle(current).opacity) })
+    }
+    return values
+  })
+  expect(frames.some(frame => frame.out && frame.opacity > 0 && frame.opacity < 1)).toBe(true)
+  expect(frames.some(frame => !frame.out && frame.opacity === 1)).toBe(true)
+  expect(Math.max(...frames.flatMap(frame => frame.movement))).toBeLessThan(1.5)
+  await expect(page.getByRole('heading', { name: long })).toBeVisible()
+  expect(await page.locator('.prompt-in').evaluate(panel => panel.scrollHeight > panel.clientHeight)).toBe(true)
+  await expect(page.locator('.scoreboard')).toHaveAttribute('aria-label', 'Верно: 1, ошибок: 0')
+  await grade(page, 'Нет')
+  await page.getByRole('button', { name: 'Завершить тренировку' }).click()
+  await expect(page.getByText('С первой попытки: 2 из 2')).toBeVisible()
 })
 
 for (const width of [320, 360, 390, 430, 1280]) {
@@ -316,7 +525,7 @@ for (const width of [320, 360, 390, 430, 1280]) {
       }
     }
     await local(page)
-    await expect(page.getByRole('heading', { name: 'Библиотек пока нет' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
     const heroStyle = () => page.locator('.hero').evaluate(element => {
       const { backgroundImage, backgroundPosition, backgroundSize, filter } = getComputedStyle(element, '::before')
       return { artwork: { backgroundImage, backgroundPosition, backgroundSize }, filter }
@@ -325,8 +534,8 @@ for (const width of [320, 360, 390, 430, 1280]) {
     expect(darkHero.artwork.backgroundImage).toContain('moscow-hero-')
     expect(darkHero.artwork.backgroundPosition).toBe('50% 53%')
     await check('01-home')
-    await go(page, 'Библиотеки')
-    await expect(page.getByRole('heading', { name: 'Библиотеки', exact: true })).toBeVisible()
+    await go(page, 'Мои летлибы')
+    await expect(page.getByRole('heading', { name: 'Мои летлибы', exact: true })).toBeVisible()
     await check('02-libraries')
     await go(page, 'Статистика')
     await expect(page.getByRole('heading', { name: 'Статистика', exact: true })).toBeVisible()

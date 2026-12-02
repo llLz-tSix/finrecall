@@ -11,7 +11,9 @@ const themeChoices = [
   ['system', Laptop, 'Системная'], ['light', Sun, 'Светлая'], ['dark', Moon, 'Тёмная'],
 ] as const
 
-export function Settings({ data, save, busy, confirm, erase }: { data: AppData; save: Save; busy: boolean; confirm: Confirm; erase: () => Promise<boolean> }) {
+export function Settings({ data, save, busy, confirm, erase, replayTour }: {
+  data: AppData; save: Save; busy: boolean; confirm: Confirm; erase: () => Promise<boolean>; replayTour: () => void
+}) {
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const settings = data.settings
@@ -22,7 +24,7 @@ export function Settings({ data, save, busy, confirm, erase }: { data: AppData; 
       if (!file.size || file.size > limits.archive) throw new Error('Выберите непустой JSON-архив до 8 МБ.')
       const text = decodeText(await file.arrayBuffer())
       const restored = readArchive(text)
-      confirm('Восстановить архив?', 'Текущие библиотеки, прогресс и настройки будут заменены. Библиотек в архиве: ' + restored.libraries.length + '.',
+      confirm('Восстановить архив?', 'Текущие летлибы, прогресс и настройки будут заменены. Летлибов в архиве: ' + restored.libraries.length + '.',
         () => save(() => restored), 'Восстановить')
     } catch (error) {
       setError(error instanceof SyntaxError ? 'Файл не является корректным JSON.' : (error as Error).message)
@@ -49,11 +51,12 @@ export function Settings({ data, save, busy, confirm, erase }: { data: AppData; 
         onChange={event => void change({ count: counts.find(item => String(item) === event.target.value) ?? settings.count })}>
         {counts.map(count => <option key={count} value={count}>{count === 'all' ? 'Все' : count}</option>)}</select></label>
       <label className="check"><input type="checkbox" disabled={busy} checked={settings.reverse} onChange={event => void change({ reverse: event.target.checked })} />От ответа к вопросу</label>
+      <label className="check"><input type="checkbox" disabled={busy} checked={settings.randomOrder} onChange={event => void change({ randomOrder: event.target.checked })} />Случайный порядок</label>
     </section>
     <section className="panel form-panel form" aria-labelledby="data-title">
       <div className="settings-title"><HardDrive size={19} /><h2 id="data-title">Данные</h2></div>
       <p className="muted hint">{telegram ? 'Хранилище Telegram CloudStorage' : 'Локальный режим · данные хранятся в этом браузере'}</p>
-      <button className="button secondary wide" disabled={busy} onClick={() => saveDownload('finrecall-archive.json', makeArchive(data))}>
+      <button className="button secondary wide" disabled={busy} onClick={() => saveDownload('letlib-archive.json', makeArchive(data))}>
         <Download size={18} />Экспортировать архив</button>
       <label className={'button secondary wide file-button' + (reading || busy ? ' disabled' : '')}>
         <Upload size={18} />{reading ? 'Читаем архив…' : 'Восстановить из архива'}
@@ -71,13 +74,14 @@ export function Settings({ data, save, busy, confirm, erase }: { data: AppData; 
           })),
         })), 'Сбросить')}><RotateCcw size={17} />Сбросить прогресс</button>
       <button className="button danger wide" disabled={busy} onClick={() => confirm('Удалить все данные?',
-        'Библиотеки, настройки и прогресс будут удалены. Для восстановления понадобится экспортированный архив.', erase, 'Удалить данные')}>
+        'Летлибы, настройки и прогресс будут удалены. Для восстановления понадобится экспортированный архив.', erase, 'Удалить данные')}>
         <Trash2 size={17} />Удалить все данные</button>
     </section>
     <section className="panel form-panel form" aria-labelledby="about-title">
       <div className="settings-title"><Info size={19} /><h2 id="about-title">О приложении</h2></div>
-      <p className="muted">FINRECALL — независимый студенческий проект для учащихся Финансового университета при Правительстве Российской Федерации.</p>
-      <p className="muted">Демонстрационные библиотеки содержат авторские учебные примеры и не представляют официальную программу.</p>
+      <p className="muted">Letlib | FU — независимый студенческий проект для учащихся Финансового университета при Правительстве Российской Федерации.</p>
+      <p className="muted">Каталог содержит авторские учебные материалы. Официальную программу ищи на ресурсах Финуниверситета.</p>
+      <button className="button secondary wide" disabled={busy} onClick={replayTour}>Пройти обучение заново</button>
     </section>
   </div>
 }

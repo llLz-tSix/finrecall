@@ -1,6 +1,7 @@
-import { makeCard, makeLibrary, type LibraryIcon } from './model'
+import { makeCard, makeLibrary } from './model'
+import { additionalCatalog, expandedCards, type CatalogEntry } from './catalog-data'
 
-export const demoLibraries: { id: string; name: string; icon: LibraryIcon; description: string; cards: [string, string, string?][] }[] = [
+const originalCatalog: CatalogEntry[] = [
   { id: 'finance', name: 'Финансы', icon: 'finance', description: 'Базовые понятия о деньгах, активах и рисках.', cards: [
     ['Ликвидность', 'Способность актива быстро превращаться в деньги без существенной потери стоимости'],
     ['Инфляция', 'Устойчивый рост общего уровня цен'],
@@ -43,7 +44,11 @@ export const demoLibraries: { id: string; name: string; icon: LibraryIcon; descr
   ] },
 ]
 
-export function copyDemo(demo: typeof demoLibraries[number]) {
+export const demoLibraries = [...originalCatalog.map(entry => ({
+  ...entry, cards: [...entry.cards, ...expandedCards[entry.id]],
+})), ...additionalCatalog]
+
+export function copyDemo(demo: CatalogEntry) {
   const { name, icon, description } = demo
   return { ...makeLibrary({ name, icon, description }), demo: demo.id,
     cards: demo.cards.map(([question, answer, alternative]) => makeCard({

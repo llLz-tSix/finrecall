@@ -170,22 +170,28 @@ export function applyImport(cards: Card[], preview: PreviewRow[], update: boolea
   return result
 }
 
+export function downloadFile(file: File) {
+  const url = URL.createObjectURL(file)
+  const link = document.createElement('a')
+  link.download = file.name
+  link.href = url
+  document.body.append(link)
+  link.click()
+  link.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+
+export function canShareFile(file: File) {
+  try { return typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] }) === true }
+  catch { return false }
+}
+
 export function saveDownload(name: string, content: string, mime = 'application/json') {
   const file = new File([content], name, { type: mime })
-  const download = () => {
-    const url = URL.createObjectURL(file)
-    const link = document.createElement('a')
-    link.download = name
-    link.href = url
-    document.body.append(link)
-    link.click()
-    link.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  }
   const appleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
-  if (appleMobile && navigator.share && navigator.canShare?.({ files: [file] })) {
+  if (appleMobile && canShareFile(file)) {
     void navigator.share({ files: [file] }).catch(error => {
-      if (error?.name !== 'AbortError') download()
+      if (error?.name !== 'AbortError') downloadFile(file)
     })
-  } else download()
+  } else downloadFile(file)
 }

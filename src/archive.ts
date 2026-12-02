@@ -1,4 +1,4 @@
-import { counts, defaults, emptyHistory, icons, limits, modes, themes, type AppData } from './model'
+import { counts, defaults, emptyHistory, icons, limits, modes, themes, type AppData, type Library } from './model'
 
 function invalid(): never { throw new Error('Архив повреждён или имеет неподдерживаемый формат.') }
 function record(value: unknown): Record<string, unknown> {
@@ -47,7 +47,7 @@ function calendarDay(value: unknown) {
 export function deserialize(value: unknown): AppData {
   const source = record(value)
   const migrating = source.schema === 1
-  if (!migrating && source.schema !== 2) throw new Error('Эта версия данных FinRecall не поддерживается.')
+  if (!migrating && source.schema !== 2) throw new Error('Эта версия данных Letlib | FU не поддерживается.')
   const settings = { ...(migrating ? defaults : {}), ...record(source.settings ?? (migrating ? {} : null)) } as Record<string, unknown>
   const history = record(source.history ?? (migrating ? emptyHistory() : null))
   const days = Object.fromEntries(Object.entries(record(history.days)).map(([day, item]) => [calendarDay(day), activity(item)])
@@ -59,6 +59,8 @@ export function deserialize(value: unknown): AppData {
     settings: {
       theme: choice(settings.theme, themes), haptic: bool(settings.haptic),
       mode: choice(settings.mode, modes), count: choice(settings.count, counts), reverse: bool(settings.reverse),
+      randomOrder: settings.randomOrder === undefined ? defaults.randomOrder : bool(settings.randomOrder),
+      tourSeen: settings.tourSeen === undefined ? defaults.tourSeen : bool(settings.tourSeen),
     },
     history: {
       ...activity(history), sessions: integer(history.sessions), days,
@@ -75,11 +77,7 @@ export function deserialize(value: unknown): AppData {
         ...(library.demo === undefined ? {} : { demo: string(library.demo, 128, true) }),
         cards: list(library.cards).map(value => {
           const card = record(value)
-          const fields = {
-            id: identifier(card.id, cardIds), question: string(card.question, limits.question, true),
-            answer: string(card.answer, limits.answer, true), note: string(card.note ?? (migrating ? '' : undefined), limits.note),
-            alternatives: list(card.alternatives ?? (migrating ? [] : undefined), limits.alternatives).map(value => string(value, limits.answer, true)),
-          }
+          const fields = { id: identifier(card.id, cardIds), ...readCardFields(card, migrating) }
           if (card.progress === undefined) return fields
           const progress = record(card.progress)
           const stats = activity(progress)
@@ -91,6 +89,35 @@ export function deserialize(value: unknown): AppData {
       }
     }),
   }
+}
+function readCardFields(card: Record<string, unknown>, migrating = false) {
+  return {
+    question: string(card.question, limits.question, true), answer: string(card.answer, limits.answer, true),
+    note: string(card.note ?? (migrating ? '' : undefined), limits.note),
+    alternatives: list(card.alternatives ?? (migrating ? [] : undefined), limits.alternatives).map(value => string(value, limits.answer, true)),
+  }
+}
+
+export const libraryFilename = 'letlib.json'
+export function makeLibraryFile({ name, description, icon, cards }: Library) {
+  return JSON.stringify({ format: 'finrecall-library', schema: 3, library: { name, description, icon,
+    cards: cards.map(({ question, answer, alternatives, note }) => ({ question, answer, alternatives, note })),
+  } }, null, 2)
+}
+
+export function readLibraryFile(text: string) {
+  let value
+  try { value = record(JSON.parse(text.replace(/^\uFEFF/, ''))) }
+  catch { throw new Error('Файл летлиба повреждён или содержит некорректный JSON.') }
+  if (value.format !== 'finrecall-library') throw new Error('Выберите файл отдельного летлиба Letlib | FU.')
+  if (value.schema !== 2 && value.schema !== 3) throw new Error('Эта версия файла летлиба не поддерживается.')
+  try {
+    const library = record(value.library)
+    return {
+      name: string(library.name, limits.name, true).trim(), description: string(library.description, limits.description),
+      icon: choice(library.icon, icons), cards: list(library.cards).map(card => readCardFields(record(card))),
+    }
+  } catch { throw new Error('В файле летлиба есть некорректные данные.') }
 }
 export const serialize = (data: AppData) => JSON.stringify(deserialize(data))
 export const makeArchive = (data: AppData) => JSON.stringify({ format: 'finrecall', data }, null, 2)

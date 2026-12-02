@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deserialize, makeArchive, readArchive, serialize } from '../src/archive'
+import { deserialize, makeArchive, makeLibraryFile, readArchive, readLibraryFile, serialize } from '../src/archive'
 import { initialData, makeLibrary } from '../src/model'
 import { ConflictError, maxBlocks, maxKeys, maxValue, Repository, root, splitSnapshot, type KeyValue } from '../src/storage'
 
@@ -33,6 +33,29 @@ const withLibrary = (name = 'Микроэкономика') => {
 }
 
 describe('Схема и архив', () => {
+  it('разделяет летлиб и архив и читает старый экспорт без прогресса', () => {
+    const data = withLibrary()
+    const library = data.libraries[0]
+    const fields = { question: 'a', answer: 'b', alternatives: ['c'], note: 'd' }
+    library.cards.push({ ...fields, id: 'secret', progress: { attempts: 1, correct: 1, errors: 0, last: 1, level: 1, streak: 1, due: 2 } })
+    const shared = makeLibraryFile(library)
+    expect(shared).not.toContain('secret')
+    expect(shared).not.toContain('progress')
+    expect(readLibraryFile(shared).cards).toEqual([fields])
+    expect(readLibraryFile(JSON.stringify({ format: 'finrecall-library', schema: 2, library })).cards).toEqual([fields])
+    expect(() => readLibraryFile(makeArchive(data))).toThrow('отдельного летлиба')
+    expect(() => readArchive(shared)).toThrow()
+    expect(() => readLibraryFile(shared.replace('"schema": 3', '"schema": 99'))).toThrow('версия')
+    expect(() => readLibraryFile(shared.replace('"answer": "b"', '"answer": 2'))).toThrow('данные')
+  })
+  it('добавляет настройки порядка и обзора в прежнюю схему и сохраняет выбор', () => {
+    const data = initialData()
+    const { randomOrder: _order, tourSeen: _tour, ...previous } = data.settings
+    expect(deserialize({ ...data, settings: previous }).settings).toMatchObject({ randomOrder: true, tourSeen: false })
+    data.settings.randomOrder = false
+    data.settings.tourSeen = true
+    expect(deserialize(JSON.parse(serialize(data))).settings).toMatchObject({ randomOrder: false, tourSeen: true })
+  })
   it('сериализует и восстанавливает пользовательские данные', () => {
     const data = withLibrary('金融 📚 <i>')
     expect(deserialize(JSON.parse(serialize(data)))).toEqual(data)

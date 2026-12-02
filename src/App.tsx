@@ -4,32 +4,51 @@ import { makeArchive } from './archive'
 import { saveDownload } from './imports'
 import { initialData, type AppData } from './model'
 import { Home } from './pages/Home'
-import { AddMaterials, CardForm, Examples, Libraries, LibraryDetail, LibraryForm, type Confirm } from './pages/Libraries'
+import { AddMaterials, CardForm, CatalogPreview, Examples, Libraries, LibraryDetail, LibraryForm, type Confirm } from './pages/Libraries'
 import { Import } from './pages/Import'
+import { ImportLibrary, ShareLibrary } from './pages/LibraryExchange'
 import { Settings } from './pages/Settings'
 import { Stats } from './pages/Stats'
 import { Results, Study, StudySetup } from './pages/Study'
 import { ConflictError, Repository } from './storage'
+import { SpotlightTour, type TourStep } from './SpotlightTour'
 import { hapticFeedback, isTelegramLaunch, storageAdapter, supported, syncViewport, telegram } from './telegram'
 import { Brand, Empty, ErrorMessage, Heading, LibraryRow, Loading, Modal } from './ui'
-import type { Run } from './training'
+import { hard, newRun, selectCards, type Run } from './training'
 
 const tabs = [
-  ['home', 'Главная', House], ['libraries', 'Библиотеки', Folder], ['stats', 'Статистика', ChartNoAxesColumn],
+  ['home', 'Главная', House], ['libraries', 'Мои летлибы', Folder], ['stats', 'Статистика', ChartNoAxesColumn],
   ['settings', 'Настройки', SettingsIcon],
 ] as const
 type Tab = typeof tabs[number][0]
 type Route =
   | { view: Tab }
   | { view: 'examples' | 'create'; origin: Tab }
-  | { view: 'choose' }
+  | { view: 'catalog-preview'; id: string; origin: Tab }
+  | { view: 'choose' | 'import-library' }
   | { view: 'library'; id: string; origin?: Tab }
-  | { view: 'edit' | 'add'; id: string }
+  | { view: 'edit' | 'add' | 'share-library'; id: string }
   | { view: 'card'; id: string; cardId?: string }
   | { view: 'import'; id: string; source: 'text' | 'file' }
-  | { view: 'setup'; id?: string }
+  | { view: 'setup'; id?: string; fromStats?: boolean }
   | { view: 'study' | 'results'; id: string; run: Run }
 type Confirmation = { title: string; detail: string; action: () => Promise<boolean> | boolean; label: string }
+
+function getTourSteps(libraryId?: string): (TourStep & { route: Route })[] {
+  const home: Route = { view: 'home' }
+  const libraries: Route = { view: 'libraries' }
+  const detail: Route = libraryId ? { view: 'library', id: libraryId } : libraries
+  return [
+    { anchor: 'welcome', route: home, title: 'Встречай Letlib | FU', text: 'Летлиб — это твоя подборка учебных карточек. В каждой карточке есть вопрос и ответ, который нужно вспомнить самостоятельно.' },
+    { anchor: 'create', route: libraries, title: 'Создай первый летлиб', text: 'Дай подборке имя, выбери иконку и добавь материалы по своей теме.' },
+    { anchor: 'catalog', route: libraries, title: 'Начни с готовой темы', text: 'В каталоге можно посмотреть примеры и добавить свою копию летлиба. Её можно редактировать и тренировать.' },
+    { anchor: libraryId ? 'add-cards' : 'create', route: detail, title: 'Пополни карточки', text: 'Внутри своего летлиба нажми «Добавить». Можно ввести карточки вручную, вставить текст или импортировать данные из файла.' },
+    { anchor: 'training', route: home, title: 'Начни повторение', text: 'Выбери летлиб и режим. Решай карточки самостоятельно, а трудные вопросы вернутся в очередь.' },
+    { anchor: 'statistics', route: { view: 'stats' }, title: 'Следи за прогрессом', text: 'Здесь видно, сколько карточек изучено, что пора повторить и в какие дни ты занимался.' },
+    { anchor: libraryId ? 'share' : 'import-library', route: detail, title: 'Поделись материалами', text: 'Отправь летлиб из его меню файлом. Друг сможет добавить свою копию через «Импортировать летлиб».' },
+    { anchor: 'training', route: home, title: 'Можно начинать', text: 'Выбери готовую тему или собери свои карточки. Обучение можно повторить из настроек.' },
+  ]
+}
 
 export function App() {
   const [route, setRoute] = useState<Route>({ view: 'home' })
@@ -38,6 +57,7 @@ export function App() {
   const [busy, setBusy] = useState(false)
   const [confirm, setConfirm] = useState<Confirmation>()
   const [conflict, setConflict] = useState(false)
+  const [tourIndex, setTourIndex] = useState<number>()
   const rejected = useRef<AppData | undefined>(undefined)
   const active = useRef(false)
   const repository = useRef<Repository | undefined>(undefined)
@@ -116,16 +136,53 @@ export function App() {
   const toTab = (view: Tab) => navigate({ view })
   const openLibrary = (id: string, origin?: Tab) => navigate({ view: 'library', id, origin })
   const create = (origin: Tab) => navigate({ view: 'create', origin })
+  const firstLibrary = data?.libraries[0]?.id
+  const tourSteps = getTourSteps(firstLibrary)
+  function moveTour(index: number) {
+    if (active.current || !tourSteps[index]) return
+    navigate(tourSteps[index].route)
+    setTourIndex(index)
+  }
+  async function finishTour() {
+    if (active.current || !data) return
+    if (!data.settings.tourSeen && !await save(state => ({
+      ...state, settings: { ...state.settings, tourSeen: true },
+    }))) return
+    if (tourIndex !== undefined) {
+      setTourIndex(undefined)
+      toTab('home')
+    }
+  }
+  function reviewErrors() {
+    if (!data) return
+    const sources = data.libraries.filter(library => library.cards.some(hard))
+    if (!sources.length) return
+    const library = sources[0]
+    if (sources.length > 1) {
+      navigate({ view: 'setup', id: library.id, fromStats: true })
+      return
+    }
+    const { count, reverse, randomOrder } = data.settings
+    const cards = selectCards(library.cards, 'hard', count, { randomOrder })
+    navigate({ view: 'study', id: library.id, run: newRun(cards, reverse, randomOrder) })
+  }
   function goBack() {
     if (active.current) return
+    if (tourIndex !== undefined) {
+      if (tourIndex) moveTour(tourIndex - 1)
+      else void finishTour()
+      return
+    }
     if (confirm) { setConfirm(undefined); return }
     switch (route.view) {
       case 'examples': case 'create': toTab(route.origin); break
+      case 'catalog-preview': navigate({ view: 'examples', origin: route.origin }); break
       case 'library': toTab(route.origin ?? 'libraries'); break
-      case 'edit': case 'add': openLibrary(route.id); break
+      case 'edit': case 'add': case 'share-library': openLibrary(route.id); break
+      case 'import-library': toTab('libraries'); break
       case 'import': navigate({ view: 'add', id: route.id }); break
       case 'card': if (route.cardId) openLibrary(route.id); else navigate({ view: 'add', id: route.id }); break
-      case 'setup': if (route.id) openLibrary(route.id); else toTab('home'); break
+      case 'setup': if (route.fromStats) toTab('stats'); else if (route.id) openLibrary(route.id); else toTab('home'); break
       case 'study':
         ask('Выйти из тренировки?', 'Попытки, после которых вы перешли дальше, уже сохранены.',
           () => { openLibrary(route.id); return true }, 'Выйти')
@@ -134,7 +191,7 @@ export function App() {
     }
   }
   const isTab = tabs.some(([view]) => view === route.view)
-  const needsBack = !isTab || Boolean(confirm)
+  const needsBack = !isTab || Boolean(confirm) || tourIndex !== undefined
   useEffect(() => {
     if (!supported('6.1')) return
     const button = telegram?.BackButton
@@ -167,6 +224,7 @@ export function App() {
       if (error instanceof ConflictError) {
         setConflict(true)
         setConfirm(undefined)
+        setTourIndex(undefined)
         rejected.current = next
       }
       setError(error instanceof Error ? error.message : 'Сохранение не подтверждено. Повторите действие.')
@@ -185,19 +243,26 @@ export function App() {
         if (data.libraries.length === 1) navigate({ view: 'add', id: data.libraries[0].id })
         else navigate({ view: 'choose' })
       }} train={() => navigate({ view: 'setup' })} browse={() => toTab('libraries')} stats={() => toTab('stats')}
-      settings={() => toTab('settings')} demos={() => navigate({ view: 'examples', origin: 'home' })} openLibrary={id => openLibrary(id, 'home')} />
+      settings={() => toTab('settings')} demos={() => navigate({ view: 'examples', origin: 'home' })} openLibrary={id => openLibrary(id, 'home')}
+      tour={!data.settings.tourSeen ? () => moveTour(0) : undefined} dismissTour={() => void finishTour()} />
       break
     case 'libraries':
-      page = <Libraries data={data} create={() => create('libraries')} demos={() => navigate({ view: 'examples', origin: 'libraries' })} open={openLibrary} />
+      page = <Libraries data={data} create={() => create('libraries')} demos={() => navigate({ view: 'examples', origin: 'libraries' })}
+        importLibrary={() => navigate({ view: 'import-library' })} open={openLibrary} />
       break
-    case 'stats': page = <Stats data={data} open={id => openLibrary(id, 'stats')} />; break
-    case 'settings': page = <Settings data={data} save={save} busy={busy} confirm={ask} erase={() => save(initialData, true)} />; break
-    case 'examples': page = <Examples data={data} save={save} busy={busy} back={goBack} open={openLibrary} />; break
+    case 'import-library': page = <ImportLibrary libraries={data.libraries} back={goBack} save={save} busy={busy} done={openLibrary} />; break
+    case 'share-library': if (library) page = <ShareLibrary library={library} back={goBack} />; break
+    case 'stats': page = <Stats data={data} open={id => openLibrary(id, 'stats')} reviewErrors={reviewErrors} />; break
+    case 'settings': page = <Settings data={data} save={save} busy={busy} confirm={ask} erase={() => save(initialData, true)} replayTour={() => moveTour(0)} />; break
+    case 'examples': page = <Examples data={data} save={save} busy={busy} back={goBack} open={openLibrary}
+      preview={id => navigate({ view: 'catalog-preview', id, origin: route.origin })} />; break
+    case 'catalog-preview': page = <CatalogPreview id={route.id} data={data} save={save} busy={busy} back={goBack} open={openLibrary} />; break
     case 'create': page = <LibraryForm back={goBack} done={openLibrary} save={save} busy={busy} />; break
-    case 'choose': page = <><Heading title="Выбрать библиотеку" back={goBack} /><div className="list">
+    case 'choose': page = <><Heading title="Выбрать летлиб" back={goBack} /><div className="list">
       {data.libraries.map(library => <LibraryRow key={library.id} library={library} open={() => navigate({ view: 'add', id: library.id })} />)}
     </div></>; break
     case 'library': if (library) page = <LibraryDetail key={library.id} library={library} back={goBack} save={save} busy={busy} confirm={ask} removed={() => toTab('libraries')}
+      share={() => navigate({ view: 'share-library', id: library.id })}
       edit={() => navigate({ view: 'edit', id: library.id })} add={() => navigate({ view: 'add', id: library.id })}
       train={() => navigate({ view: 'setup', id: library.id })} editCard={cardId => navigate({ view: 'card', id: library.id, cardId })} />; break
     case 'edit': if (library) page = <LibraryForm library={library} back={goBack} done={openLibrary} save={save} busy={busy} />; break
@@ -208,7 +273,7 @@ export function App() {
       importText={() => navigate({ view: 'import', id: library.id, source: 'text' })}
       importFile={() => navigate({ view: 'import', id: library.id, source: 'file' })} />; break
     case 'import': if (library) page = <Import library={library} source={route.source} back={goBack} done={() => openLibrary(library.id)} save={save} busy={busy} />; break
-    case 'setup': page = <StudySetup data={data} libraryId={route.id} back={goBack} browse={() => toTab('libraries')}
+    case 'setup': page = <StudySetup data={data} libraryId={route.id} initialMode={route.fromStats ? 'hard' : undefined} back={goBack} browse={() => toTab('libraries')}
       start={(id, run) => navigate({ view: 'study', id, run })} />; break
     case 'study': if (library) page = <Study library={library} run={route.run} save={save} busy={busy}
       haptic={data.settings.haptic} leave={goBack} next={run => setRoute({ ...route, run })}
@@ -217,7 +282,7 @@ export function App() {
       retry={run => navigate({ view: 'study', id: library.id, run })} />; break
   }
   const recovery = conflict && <div className="page-actions">
-    {!!rejected.current && <button className="button secondary compact" onClick={() => saveDownload('finrecall-unsaved.json', makeArchive(rejected.current!))}>Скачать несохранённую копию</button>}
+    {!!rejected.current && <button className="button secondary compact" onClick={() => saveDownload('letlib-unsaved.json', makeArchive(rejected.current!))}>Скачать несохранённую копию</button>}
     <button className="button secondary compact" disabled={busy} onClick={async () => {
       if (await load()) toTab('home')
     }}>Загрузить актуальные данные</button>
@@ -225,11 +290,11 @@ export function App() {
   return <div className={'app-shell' + (route.view === 'study' ? ' active-study' : '') + (!isTab ? ' nested' : '')}>
     <main ref={main} tabIndex={-1}>
       {!isTelegramLaunch && <div className="local-mode"><HardDrive size={13} aria-hidden="true" /> Локальный режим</div>}
-      {!confirm && <ErrorMessage message={error} />}
+      {!confirm && tourIndex === undefined && <ErrorMessage message={error} />}
       {!confirm && recovery}
       {!data ? <><Brand />{busy && <Loading>Загружаем данные…</Loading>}
         {!busy && <button className="button secondary wide" onClick={() => void load()}>Повторить загрузку</button>}</>
-        : <div className="page-enter" key={route.view}>{page ?? <Empty title="Библиотека недоступна" actions={<button className="button secondary" onClick={() => toTab('libraries')}>К библиотекам</button>} />}</div>}
+        : <div className="page-enter" key={route.view}>{page ?? <Empty title="Летлиб недоступен" actions={<button className="button secondary" onClick={() => toTab('libraries')}>К летлибам</button>} />}</div>}
       {data && busy && !confirm && <div className="save-status" role="status">Сохраняем изменения…</div>}
     </main>
     {!!data && route.view !== 'study' && <nav className="bottom-nav" aria-label="Основное меню">
@@ -251,5 +316,7 @@ export function App() {
         <button className="button secondary" disabled={busy} onClick={() => setConfirm(undefined)}>Отмена</button>
       </div>
     </Modal>}
+    {tourIndex !== undefined && <SpotlightTour step={tourSteps[tourIndex]} index={tourIndex} total={tourSteps.length}
+      busy={busy} error={error} move={moveTour} finish={() => void finishTour()} />}
   </div>
 }
