@@ -15,7 +15,7 @@ class Memory implements KeyValue {
   async getMany(keys: string[]) { return Object.fromEntries(keys.map(key => [key, this.map.get(key) ?? ''])) }
   async set(key: string, value: string) {
     if (key !== root && this.failBlock) throw new Error('SDK write failure')
-    if (key.length > 128 || value.length > maxValue || (!this.map.has(key) && this.map.size >= maxKeys)) throw new Error('SDK limit')
+    if (key.length > 128 || Buffer.byteLength(value, 'utf8') > maxValue || (!this.map.has(key) && this.map.size >= maxKeys)) throw new Error('SDK limit')
     if (key === root && this.deferRoot) { this.lateRoot = value; throw new Error('SDK timeout') }
     this.map.set(key, value)
     if (key === root && this.lostResponse) throw new Error('SDK timeout')
@@ -82,12 +82,29 @@ describe('Схема и архив', () => {
 
 describe('Хранение', () => {
   it('делит данные по разрешённому размеру и сохраняет Unicode', () => {
-    const text = 'a'.repeat(3999) + '🪶'.repeat(2600) + 'ёж'
+    const text = 'a'.repeat(3999) + '🪶'.repeat(2600) + 'ёж'.repeat(2000) + '金'.repeat(400)
     const blocks = splitSnapshot(text)
     expect(blocks.length).toBeGreaterThan(2)
-    expect(blocks.every(block => block.length <= maxValue)).toBe(true)
+    expect(blocks.every(block => Buffer.byteLength(block, 'utf8') <= 4000)).toBe(true)
     expect(blocks.join('')).toBe(text)
     expect(blocks[1].startsWith('🪶')).toBe(true)
+  })
+  it('читает снимок со старыми границами и сохраняет его в блоках UTF-8', async () => {
+    const adapter = new Memory()
+    const data = withLibrary()
+    const fields = { question: 'Термин', answer: 'ё'.repeat(900), alternatives: [], note: '🔖'.repeat(220) }
+    data.libraries[0].cards.push({ ...fields, id: 'one' }, { ...fields, id: 'two' })
+    const version = Date.now() + '-' + crypto.randomUUID()
+    const old = splitSnapshot(serialize(data), 'utf16')
+    expect(old).toHaveLength(1)
+    expect(Buffer.byteLength(old[0], 'utf8')).toBeGreaterThan(maxValue)
+    adapter.map.set(root, JSON.stringify({ version, count: old.length }))
+    adapter.map.set('finrecall_v_' + version + '_0', old[0])
+    const repo = new Repository(adapter)
+    expect(await repo.load()).toEqual(data)
+    await repo.save(data)
+    expect(await new Repository(adapter).load()).toEqual(data)
+    expect([...adapter.map.values()].every(value => Buffer.byteLength(value, 'utf8') <= maxValue)).toBe(true)
   })
   it('отклоняет слишком много блоков до записи', () => {
     expect(() => splitSnapshot('a'.repeat(maxBlocks * 4000 + 1))).toThrow('лимит')

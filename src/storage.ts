@@ -1,7 +1,10 @@
 import { deserialize, serialize } from './archive'
 import { initialData, type AppData } from './model'
 
+type SnapshotEncoding = 'utf8' | 'utf16'
+
 export interface KeyValue {
+  snapshotEncoding?: SnapshotEncoding
   keys(): Promise<string[]>
   get(key: string): Promise<string>
   getMany(keys: string[]): Promise<Record<string, string>>
@@ -33,15 +36,26 @@ function inspect(text: string): Manifest | undefined {
 const blockPrefix = (head: Manifest) => prefix + 'v_' + head.version + '_'
 const blockKeys = (head: Manifest) => Array.from({ length: head.count }, (_, i) => blockPrefix(head) + i)
 
-export function splitSnapshot(value: string) {
+function utf8Width(character: string) {
+  const point = character.codePointAt(0)!
+  if (point <= 0x7f) return 1
+  if (point <= 0x7ff) return 2
+  return point <= 0xffff ? 3 : 4
+}
+
+export function splitSnapshot(value: string, encoding: SnapshotEncoding = 'utf8') {
   const blocks: string[] = []
   let current = ''
+  let size = 0
   for (const character of value) {
-    if (current.length + character.length > blockSize) {
+    const width = encoding === 'utf16' ? character.length : utf8Width(character)
+    if (size + width > blockSize) {
       blocks.push(current)
       current = ''
+      size = 0
     }
     current += character
+    size += width
   }
   if (current) blocks.push(current)
   if (blocks.length > maxBlocks) throw new Error('Превышен лимит хранилища Letlib | FU. Экспортируйте архив и уменьшите объём летлиба.')
@@ -83,7 +97,7 @@ export class Repository {
     })
   }
 
-  save(data: AppData) { return this.enqueue(() => this.commit(splitSnapshot(serialize(data)), false)) }
+  save(data: AppData) { return this.enqueue(() => this.commit(splitSnapshot(serialize(data), this.kv.snapshotEncoding), false)) }
   erase() { return this.enqueue(() => this.commit([], true)) }
 
   private async commit(blocks: string[], erase: boolean) {
@@ -154,6 +168,7 @@ export class Repository {
 
 export function localStorageAdapter(storage: Storage): KeyValue {
   return {
+    snapshotEncoding: 'utf16',
     async keys() { return Object.keys(storage).filter(key => key.startsWith(prefix)) },
     async get(key) { return storage.getItem(key) ?? '' },
     async getMany(keys) { return Object.fromEntries(keys.map(key => [key, storage.getItem(key) ?? ''])) },

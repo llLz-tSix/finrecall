@@ -89,7 +89,7 @@ export function SpotlightTour({ step, index, total, busy, error, move, finish }:
         <button className="button secondary compact" disabled={index === 0 || busy} onClick={() => move(index - 1)}>Назад</button>
         <button className="link" disabled={busy} onClick={finish}>Пропустить</button>
         <button ref={next} className="button primary compact" disabled={busy} onClick={() => index + 1 === total ? finish() : move(index + 1)}>
-          {index + 1 === total ? 'Начать обучение' : 'Далее'}
+          {index + 1 === total ? 'Закончить обучение' : 'Далее'}
         </button>
       </div>
     </section>

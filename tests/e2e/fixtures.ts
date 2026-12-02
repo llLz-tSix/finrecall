@@ -14,7 +14,7 @@ export async function mockTelegram(page: Page, initial: Record<string, string> =
       case 'many': return { data: Object.fromEntries((arg as string[]).map(key => [key, cloud[key] ?? ''])) }
       case 'set': {
         if (fail && arg !== 'finrecall_root') { fail = false; return { error: 'Ошибка записи' } }
-        if (!/^[\w-]{1,128}$/.test(arg as string) || val!.length > 4096) return { error: 'Лимит' }
+        if (!/^[\w-]{1,128}$/.test(arg as string) || Buffer.byteLength(val!, 'utf8') > 4096) return { error: 'Лимит' }
         cloud[arg as string] = val!
         return { data: true }
       }

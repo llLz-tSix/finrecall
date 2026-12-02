@@ -6,11 +6,36 @@ const libraryName = 'Мои термины'
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Основное меню' })
 const go = (page: Page, title: string) => nav(page).getByRole('button', { name: title, exact: true }).click()
 const local = async (page: Page) => { await page.route(sdkURL, route => route.fulfill({ body: '/* Browser mode */', contentType: 'text/javascript' })); await page.goto('./') }
+async function checkButtonBounds(page: Page) {
+  const overflowing = await page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.querySelectorAll('button, label.button')].flatMap(button => {
+      const bounds = button.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return []
+      const rects = [...button.querySelectorAll('svg')].map(icon => icon.getBoundingClientRect())
+      const nodes = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
+      const range = document.createRange()
+      while (nodes.nextNode()) {
+        const node = nodes.currentNode
+        if (!node.textContent?.trim() || node.parentElement?.closest('.sr-only, svg')) continue
+        range.selectNodeContents(node)
+        rects.push(...range.getClientRects())
+      }
+      const outside = rects.some(rect => rect.width && rect.height && (
+        rect.left < bounds.left - 1 || rect.top < bounds.top - 1 ||
+        rect.right > bounds.right + 1 || rect.bottom > bounds.bottom + 1
+      ))
+      return outside ? [button.getAttribute('aria-label') || button.textContent?.trim()] : []
+    })
+  })
+  expect(overflowing, 'Текст и иконки должны помещаться в границах кнопок').toEqual([])
+}
 const newLibrary = async (page: Page, name = libraryName) => {
   await go(page, 'Мои летлибы')
   await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await page.getByLabel('Название').fill(name)
   await page.getByLabel('Описание').fill('Личная подборка')
+  await checkButtonBounds(page)
   await page.getByRole('button', { name: 'Книга', exact: true }).click()
   await page.getByRole('button', { name: 'Создать летлиб' }).click()
   await expect(page.getByRole('heading', { name })).toBeVisible()
@@ -21,6 +46,7 @@ const newCard = async (page: Page, question: string, answer: string, alternative
   await page.getByLabel('Вопрос, термин или слово').fill(question)
   await page.getByLabel('Правильный ответ').fill(answer)
   if (alternatives) await page.getByLabel(/Альтернативные ответы/).fill(alternatives)
+  await checkButtonBounds(page)
   await page.getByRole('button', { name: 'Сохранить карточку' }).click()
   await expect(page.getByRole('heading', { name: 'Пополнить летлиб' })).toBeVisible()
   await page.getByRole('button', { name: 'Назад' }).click()
@@ -29,6 +55,7 @@ const newCard = async (page: Page, question: string, answer: string, alternative
 const openImport = async (page: Page, type: 'text' | 'file') => {
   await page.getByRole('button', { name: 'Добавить', exact: true }).click()
   await page.getByRole('button', { name: type === 'file' ? /Импортировать файл/ : /Вставить текст/ }).click()
+  await checkButtonBounds(page)
 }
 async function chooseFile(page: Page, name: string, buffer: Buffer) {
   await page.getByLabel('Выбрать файл').setInputFiles({ name, mimeType: 'application/octet-stream', buffer })
@@ -38,6 +65,7 @@ async function start(page: Page, options: { mode?: string; reverse?: boolean; or
   if (options.mode) await page.getByRole('radio', { name: options.mode }).check()
   if (options.reverse) await page.getByRole('checkbox', { name: 'От ответа к вопросу' }).check()
   if (options.originalOrder) await page.getByRole('checkbox', { name: 'Случайный порядок' }).uncheck()
+  await checkButtonBounds(page)
   await page.getByRole('button', { name: 'Начать тренировку' }).click()
 }
 const grade = async (page: Page, text: string) => {
@@ -53,11 +81,13 @@ test('первый запуск, готовые летлибы и отсутст
   await page.getByRole('button', { name: 'Каталог летлибов' }).click()
   await expect(page.getByRole('heading', { name: 'Каталог летлибов' })).toBeVisible()
   await expect(page.getByRole('article')).toHaveCount(12)
+  await checkButtonBounds(page)
   await page.getByRole('searchbox', { name: 'Поиск по каталогу' }).fill('Деловой английский')
   await expect(page.getByRole('article')).toHaveCount(1)
   const english = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Деловой английский' }) })
   await english.getByRole('button', { name: 'Предпросмотр' }).click()
   await expect(page.getByText('Всего карточек: 20')).toBeVisible()
+  await checkButtonBounds(page)
   await expect(page.getByText('Также подходит: Шанс')).toBeVisible()
   expect(await page.evaluate(() => localStorage.getItem('finrecall_root'))).toBeNull()
   await page.getByRole('button', { name: 'Добавить летлиб' }).click()
@@ -159,6 +189,7 @@ test('тренировка, повтор ошибок, результат, ст�
   await grade(page, 'milk')
   await page.getByRole('button', { name: 'Завершить тренировку' }).click()
   await expect(page.getByRole('heading', { name: 'Тренировка завершена' })).toBeVisible()
+  await checkButtonBounds(page)
   await expect(page.getByText('67%', { exact: true })).toBeVisible()
   await expect(page.getByText('С первой попытки: 1 из 2')).toBeVisible()
   await page.getByRole('button', { name: 'Повторить ошибки' }).click()
@@ -260,6 +291,7 @@ test('обмен летлибом между аккаунтами, повтор�
   await page.getByRole('button', { name: /Мои термины/ }).click()
   await expect(page.getByText('2 из 2 изучено')).toBeVisible()
   await page.getByRole('button', { name: 'Поделиться летлибом' }).click()
+  await checkButtonBounds(page)
   await expect(page.getByRole('button', { name: 'Отправить файл' })).toHaveCount(0)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Скачать файл' }).click()
@@ -342,6 +374,29 @@ test('передаёт JSON нативному меню, а после отка�
   await expect(page.locator('html')).toHaveAttribute('data-shared-file', 'letlib.json')
   await expect(page.getByRole('alert')).toContainText('Не удалось открыть отправку')
   await expect(page.getByRole('button', { name: 'Скачать файл' })).toBeEnabled()
+})
+
+test('Telegram CloudStorage сохраняет русскоязычный летлиб из каталога с учётом байтового лимита', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 })
+  const sdk = await mockTelegram(page)
+  await page.goto('./')
+  await newLibrary(page)
+  await newCard(page, 'Моя карточка', 'Мой ответ')
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: 'Каталог летлибов' }).click()
+  await page.getByRole('searchbox', { name: 'Поиск по каталогу' }).fill('Налоги и налогообложение')
+  await page.getByRole('button', { name: 'Предпросмотр' }).click()
+  await page.getByRole('button', { name: 'Добавить летлиб' }).click()
+  await expect(page.getByText('0 из 20 изучено')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(JSON.parse(sdk.cloud.finrecall_root).count).toBeGreaterThan(1)
+  await page.reload()
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: /Налоги и налогообложение/ }).click()
+  await expect(page.getByText('Камеральная налоговая проверка', { exact: true })).toBeVisible()
+  await go(page, 'Мои летлибы')
+  await page.getByRole('button', { name: /Мои термины/ }).click()
+  await expect(page.getByText('Моя карточка', { exact: true })).toBeVisible()
 })
 
 test('Telegram SDK: имя, CloudStorage, ошибка сохранения, подтверждение записи и повторная загрузка', async ({ page }) => {
@@ -441,6 +496,7 @@ test('spotlight показывает все этапы, сохраняет за�
   for (const [index, title] of titles.entries()) {
     await expect(tour.getByRole('heading', { name: title })).toBeVisible()
     await expect(tour.getByText('Шаг ' + (index + 1) + ' из 8')).toBeVisible()
+    await checkButtonBounds(page)
     const box = await tour.locator('.tour-panel').boundingBox()
     expect(box!.x).toBeGreaterThanOrEqual(0)
     expect(box!.x + box!.width).toBeLessThanOrEqual(320.5)
@@ -450,7 +506,7 @@ test('spotlight показывает все этапы, сохраняет за�
       await expect(tour.getByText('Шаг 2 из 8')).toBeVisible()
       await tour.getByRole('button', { name: 'Далее' }).click()
     }
-    await tour.getByRole('button', { name: index === 7 ? 'Начать обучение' : 'Далее' }).click()
+    await tour.getByRole('button', { name: index === 7 ? 'Закончить обучение' : 'Далее' }).click()
   }
   await expect(tour).toHaveCount(0)
   await page.reload()
@@ -518,23 +574,11 @@ for (const width of [320, 360, 390, 430, 1280]) {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
     const check = async (screen: string) => {
-      await page.evaluate(() => document.fonts.ready)
+      await checkButtonBounds(page)
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
       if (width === 390 || (width === 1280 && ['01-home', '05-light', '05-light-libraries'].includes(screen))) {
         await page.screenshot({ path: testInfo.outputPath(screen + '.png'), fullPage: true, animations: 'disabled' })
       }
-    }
-    const checkImportButton = async () => {
-      await page.evaluate(() => document.fonts.ready)
-      const bounds = await page.getByRole('button', { name: 'Импортировать летлиб' }).evaluate(button => {
-        const outer = button.getBoundingClientRect()
-        const text = document.createRange()
-        text.selectNodeContents(button.querySelector('span')!)
-        const inner = [button.querySelector('svg')!.getBoundingClientRect(), ...text.getClientRects()]
-        return inner.map(rect => Math.min(rect.left - outer.left, outer.right - rect.right,
-          rect.top - outer.top, outer.bottom - rect.bottom))
-      })
-      expect(Math.min(...bounds)).toBeGreaterThan(1)
     }
     await local(page)
     await expect(page.getByRole('heading', { name: 'Летлибов пока нет' })).toBeVisible()
@@ -548,7 +592,6 @@ for (const width of [320, 360, 390, 430, 1280]) {
     await check('01-home')
     await go(page, 'Мои летлибы')
     await expect(page.getByRole('heading', { name: 'Мои летлибы', exact: true })).toBeVisible()
-    await checkImportButton()
     await check('02-libraries')
     await go(page, 'Статистика')
     await expect(page.getByRole('heading', { name: 'Статистика', exact: true })).toBeVisible()
@@ -563,7 +606,6 @@ for (const width of [320, 360, 390, 430, 1280]) {
     expect(lightHero.filter).not.toEqual(darkHero.filter)
     await check('05-light')
     await go(page, 'Мои летлибы')
-    await checkImportButton()
     await check('05-light-libraries')
     await go(page, 'Настройки')
     await page.getByRole('button', { name: 'Тёмная' }).click()

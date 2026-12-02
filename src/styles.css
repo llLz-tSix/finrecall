@@ -2,6 +2,7 @@
 html { background: var(--outer); }
 body { margin: 0; color: var(--text); font-size: 15px; line-height: 1.45; }
 button, input, select, textarea { font: inherit; color: inherit; }
+button, .button { max-inline-size: 100%; overflow-wrap: anywhere; white-space: normal; }
 button { cursor: pointer; }
 button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 button:disabled, input:disabled, select:disabled, fieldset:disabled button, .disabled { opacity: .58; cursor: default; }
@@ -44,6 +45,7 @@ main:focus { outline: none; }
 .icon-button { display: inline-grid; place-items: center; padding: 0; width: 42px; height: 42px; border: 1px solid transparent; background: transparent; border-radius: 12px; }
 .icon-button.surface { background: var(--surface); border-color: var(--border); }
 .button, .link { display: inline-flex; align-items: center; justify-content: center; gap: 9px; text-align: center; line-height: 1.2; text-decoration: none; transition: background-color .18s, border-color .18s, color .18s, transform .15s; }
+.button > span, .link > span { min-inline-size: 0; }
 .button { min-height: 48px; min-width: 0; padding: 10px 15px; border: 1px solid transparent; border-radius: var(--r-control); font-weight: 600; }
 .button.primary { background: var(--primary); border-color: var(--accent); color: var(--on-primary); }
 .button.secondary { background: var(--surface); border-color: var(--border); color: var(--text); }
@@ -65,9 +67,7 @@ main:focus { outline: none; }
 .page-heading p { color: var(--muted); }
 .page-heading .back-link { justify-self: start; color: var(--muted); min-height: 35px; }
 .page-actions { display: flex; align-items: stretch; gap: 9px; flex-wrap: wrap; }
-.page-actions > .button { flex: 1 1 125px; }
-.page-actions > .import-library-action { flex-basis: 12em; }
-.import-library-action > span { min-width: 0; overflow-wrap: anywhere; }
+.page-actions > .button { flex: 1 1 125px; min-inline-size: min-content; overflow-wrap: normal; }
 .heading-line + .button, .page-actions + .input-shell, .page-actions + .empty { margin-top: 13px; }
 
 .hero { min-height: 140px; position: relative; display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
@@ -329,7 +329,7 @@ main > .notice { margin-block: 8px; }
 }
 .tour-copy { display: grid; gap: 6px; }
 .tour-copy > p:last-child { color: var(--muted); }
-.tour-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; }
+.tour-actions { display: grid; align-items: center; grid-template-columns: auto auto minmax(0, 1fr); gap: 6px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
